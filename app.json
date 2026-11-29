@@ -56,7 +56,8 @@
         {
           "faceIDPermission": "Izinkan $(PRODUCT_NAME) memakai Face ID untuk membuka kunci aplikasi."
         }
-      ]
+      ],
+      "./plugins/withReleaseSigning"
     ],
     "extra": {
       "eas": {

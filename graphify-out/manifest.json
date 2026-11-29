@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "app.json": {
-    "mtime": 1795542122.8612208,
-    "seen": 1795542355.0369713,
-    "ast_hash": "3e0fe46c21dec0995766b0079d6cc69b",
+    "mtime": 1795944531.5142868,
+    "seen": 1795944562.6145139,
+    "ast_hash": "2254327c847a192df7947df0c712066b",
     "semantic_hash": ""
   },
   "babel.config.js": {
@@ -1239,6 +1239,12 @@
     "mtime": 1795718671.3765042,
     "seen": 1795718727.2368455,
     "ast_hash": "3aa7359a69400b4ca67cc16ecc3e4474",
+    "semantic_hash": ""
+  },
+  "plugins/withReleaseSigning.js": {
+    "mtime": 1795944531.2100377,
+    "seen": 1795944562.614526,
+    "ast_hash": "276c1ae474e1ba5be6556853c0f9c7f0",
     "semantic_hash": ""
   }
 }
