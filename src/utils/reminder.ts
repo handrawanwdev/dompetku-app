@@ -13,25 +13,61 @@ export interface ReminderLike {
 }
 
 export const REPEAT_OPTIONS: { value: ReminderRepeat; label: string }[] = [
+  { value: 'daily', label: 'Tiap hari' },
+  { value: 'weekly', label: 'Tiap minggu' },
   { value: 'monthly', label: 'Tiap bulan' },
   { value: 'yearly', label: 'Tiap tahun' },
   { value: 'once', label: 'Sekali' },
 ];
 
 export function isRepeat(v: unknown): v is ReminderRepeat {
-  return v === 'once' || v === 'monthly' || v === 'yearly';
+  return v === 'once' || v === 'daily' || v === 'weekly' || v === 'monthly' || v === 'yearly';
 }
 
-/** Kunci periode: 'YYYY-MM' (bulanan), 'YYYY' (tahunan), 'once' (sekali). */
+type RepeatUnit = 'day' | 'week' | 'month' | 'year';
+
+function unitOf(repeat: ReminderRepeat): RepeatUnit {
+  if (repeat === 'daily') return 'day';
+  if (repeat === 'weekly') return 'week';
+  if (repeat === 'yearly') return 'year';
+  return 'month';
+}
+
+/** Kunci periode, urut leksikografis: hari/minggu YYYY-MM-DD, bulan YYYY-MM, tahun YYYY. */
 export function periodOf(repeat: ReminderRepeat, d: Dayjs): string {
+  if (repeat === 'daily' || repeat === 'weekly') return d.format('YYYY-MM-DD');
   if (repeat === 'monthly') return d.format('YYYY-MM');
   if (repeat === 'yearly') return d.format('YYYY');
   return 'once';
 }
 
+export function paidLabel(repeat: ReminderRepeat): string {
+  if (repeat === 'daily') return 'Sudah bayar hari ini';
+  if (repeat === 'weekly') return 'Sudah bayar minggu ini';
+  if (repeat === 'yearly') return 'Sudah bayar tahun ini';
+  return 'Sudah bayar bulan ini';
+}
+
+/** Teks periode di dialog "tandai sudah bayar". */
+export function duePeriodLabel(repeat: ReminderRepeat, due: Dayjs): string {
+  if (repeat === 'yearly') return due.format('YYYY');
+  if (repeat === 'monthly') return due.format('MMMM YYYY');
+  return due.format('D MMMM YYYY');
+}
+
+/** Notif H-n. Harian cuma hari H (H-3 tiap hari = spam). */
+export function billLeadDays(repeat: ReminderRepeat): number {
+  return repeat === 'daily' ? 0 : 3;
+}
+
 /** Tanggal jatuh tempo di periode yang memuat `anchor`. 29–31 di-clamp ke akhir bulan. */
 function occurrenceIn(repeat: ReminderRepeat, start: Dayjs, anchor: Dayjs): Dayjs {
   if (repeat === 'once') return start;
+  if (repeat === 'daily') return anchor.startOf('day');
+  if (repeat === 'weekly') {
+    const days = Math.max(0, anchor.startOf('day').diff(start, 'day'));
+    return start.add(Math.floor(days / 7), 'week');
+  }
   const base = repeat === 'monthly' ? anchor.startOf('month') : anchor.startOf('year').month(start.month());
   return base.date(Math.min(start.date(), base.daysInMonth()));
 }
@@ -76,16 +112,16 @@ export function buildReminderInfo<R extends ReminderLike>(r: R, now: Date = new 
     };
   }
 
-  const unit = repeat === 'monthly' ? 'month' : 'year';
+  const unit = unitOf(repeat);
   // Periode sebelum jatuh tempo pertama belum dihitung.
-  const anchor = today.isBefore(start, unit) ? start : today;
+  const anchor = today.isBefore(start, 'day') ? start : today;
   const current = occurrenceIn(repeat, start, anchor);
-  const curPeriod = periodOf(repeat, anchor);
+  const curPeriod = periodOf(repeat, current);
   const paidCurrent = r.lastDonePeriod !== '' && r.lastDonePeriod >= curPeriod;
   const next = anchor.add(1, unit);
   const due = paidCurrent ? occurrenceIn(repeat, start, next) : current;
   const dueAnchor = paidCurrent ? next : anchor;
-  const followingAnchor = dueAnchor.add(1, unit);
+  const following = occurrenceIn(repeat, start, dueAnchor.add(1, unit));
   const daysUntil = due.diff(today, 'day');
 
   return {
@@ -93,13 +129,13 @@ export function buildReminderInfo<R extends ReminderLike>(r: R, now: Date = new 
     id,
     repeat,
     due,
-    duePeriod: paidCurrent ? periodOf(repeat, next) : curPeriod,
-    followingDue: occurrenceIn(repeat, start, followingAnchor),
-    followingPeriod: periodOf(repeat, followingAnchor),
+    duePeriod: periodOf(repeat, due),
+    followingDue: following,
+    followingPeriod: periodOf(repeat, following),
     paidCurrent,
     currentInThisMonth: current.isSame(today, 'month'),
     status: paidCurrent
-      ? paidStatus(daysUntil, repeat === 'monthly' ? 'Sudah bayar bulan ini' : 'Sudah bayar tahun ini')
+      ? paidStatus(daysUntil, paidLabel(repeat))
       : dueStatus(daysUntil, `Jatuh tempo ${due.format('D MMM')}`),
   };
 }

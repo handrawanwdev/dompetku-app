@@ -10,7 +10,7 @@ import { PassiveIncomeModel } from "../../../models/PassiveIncomeModel";
 import { TransferModel } from "../../../models/TransferModel";
 import { AccountModel } from "../../../models/AccountModel";
 import { startOfMonth, endOfMonth } from "../../../utils/date";
-import { calcDepreciation } from "../../../utils/finance";
+import { calcDepreciation, toMonthlyAmount } from "../../../utils/finance";
 import { getReminderStatus } from "../../../utils/debt";
 import { useDebts } from "../../debt/useDebts";
 import { useSettingsStore } from "../../../store/settingsStore";
@@ -20,7 +20,8 @@ import { useReminders } from "../../reminder/useReminders";
 import type { DueItem } from "../../../utils/reminder";
 import { getBalances, getUntrackedInvestment } from "../../../services/AllocationService";
 import { runPassiveIncomeSchedule } from "../../../services/PassiveIncomeScheduler";
-import { EXCLUDE_NON_EARNED, LOAN_CATEGORY, OPENING_CATEGORY } from "../../../utils/journal";
+import { EXCLUDE_NON_EARNED, LOAN_CATEGORY } from "../../../utils/journal";
+import { useRealmRevision } from "../../../hooks/useRealmRevision";
 
 // Pemasukan hasil kerja/usaha: tanpa baris internal, saldo awal, dan uang pinjaman,
 // supaya tren, rasio, dan kalender tidak melonjak.
@@ -30,6 +31,7 @@ const REAL_INCOME = `date >= $0 AND date <= $1 AND isInternal == false AND ${EXC
 export function useDashboardData() {
   const { settings } = useSettingsStore();
   const realm = useRealm();
+  const rev = useRealmRevision();
 
   const incomes = useQuery(IncomeModel);
   const expenses = useQuery(ExpenseModel);
@@ -70,12 +72,9 @@ export function useDashboardData() {
       .filtered(REAL_INCOME, monthStart, monthEnd)
       .reduce((s, i) => s + i.amount, 0);
 
-    const sumCategory = (category: string) =>
-      incomes
-        .filtered("date >= $0 AND date <= $1 AND isInternal == false AND category == $2", monthStart, monthEnd, category)
-        .reduce((s, i) => s + i.amount, 0);
-    const openingBalance = sumCategory(OPENING_CATEGORY);
-    const loanIn = sumCategory(LOAN_CATEGORY);
+    const loanIn = incomes
+      .filtered("date >= $0 AND date <= $1 AND isInternal == false AND category == $2", monthStart, monthEnd, LOAN_CATEGORY)
+      .reduce((s, i) => s + i.amount, 0);
 
     // Uang keluar bulan ini per jenis. Pengeluaran = kebutuhan + kewajiban + keinginan;
     // tabungan bukan pengeluaran karena uangnya tetap milikmu.
@@ -125,9 +124,9 @@ export function useDashboardData() {
       0,
     );
 
-    // Pemasukan rutin per bulan (yang tahunan dibagi 12).
+    // Pemasukan rutin per bulan (harian/mingguan/tahunan disetarakan).
     const recurringIncome = recurringRules.reduce(
-      (s, p) => s + (p.frequency === "yearly" ? p.amount / 12 : p.amount),
+      (s, p) => s + toMonthlyAmount(p.amount, p.frequency),
       0,
     );
 
@@ -168,7 +167,6 @@ export function useDashboardData() {
       totalDebt,
       netWorth,
       monthlyIncome,
-      openingBalance,
       loanIn,
       monthlyExpense,
       cashflow: monthlyIncome - monthlyExpense,
@@ -181,6 +179,7 @@ export function useDashboardData() {
       expenseTrend,
     };
   }, [
+    rev,
     incomes,
     expenses,
     transfers,

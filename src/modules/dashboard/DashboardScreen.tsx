@@ -18,7 +18,6 @@ import {
   RemindersBell,
   RemindersModal,
   CashflowCalendarCard,
-  GoalsCard,
   FreedomLevelCard,
 } from "./components";
 
@@ -63,7 +62,7 @@ export function DashboardScreen() {
           onPress={() => d.setShowReminders(true)}
         />
 
-        {/* Bisa dipakai / Tabungan / Investasi / Aset — posisi keuangan sekilas */}
+        {/* Bisa dipakai / Tabungan / Investasi / Aset / pemasukan rutin + semua goal */}
         <SummaryGrid summary={d.summary} />
 
         {/* Porsi tiap jenis uang keluar vs targetnya */}
@@ -77,9 +76,6 @@ export function DashboardScreen() {
           monthlyInstallment={d.summary.monthlyInstallment}
           monthlyIncome={d.summary.monthlyIncome}
         />
-
-        {/* Target tabungan: progres dari setoran yang ditandai goal */}
-        <GoalsCard />
 
         {/* Kalender masuk/keluar per hari, bisa ganti bulan & lihat detail hari */}
         <CashflowCalendarCard />

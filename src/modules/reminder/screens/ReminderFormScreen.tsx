@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, StatusBar, Alert, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, StatusBar, Alert, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRealm, useObject, useQuery } from '@realm/react';
@@ -7,7 +7,7 @@ import Realm from 'realm';
 import dayjs from 'dayjs';
 
 import { COLORS, FONTS, RADIUS, SPACING } from '../../../theme';
-import { Text, Button, Input, CurrencyInput, DateInput, BackButton } from '../../../components/common';
+import { Text, Button, Input, CurrencyInput, DateInput, BackButton, KeyboardForm } from '../../../components/common';
 import { ReminderModel, type ReminderRepeat } from '../../../models/ReminderModel';
 import { CategoryModel } from '../../../models/CategoryModel';
 import { REPEAT_OPTIONS, isRepeat } from '../../../utils/reminder';
@@ -58,6 +58,8 @@ export function ReminderFormScreen({ navigation, route }: Props) {
 
   const dueHint = useMemo(() => {
     const d = dayjs(dueDate);
+    if (repeat === 'daily') return `Diingatkan setiap hari, mulai ${d.format('D MMMM YYYY')}.`;
+    if (repeat === 'weekly') return `Diingatkan tiap ${d.format('dddd')}, mulai ${d.format('D MMMM YYYY')}.`;
     if (repeat === 'monthly') return `Diingatkan tiap tanggal ${d.date()}, mulai ${d.format('MMMM YYYY')}.`;
     if (repeat === 'yearly') return `Diingatkan tiap ${d.format('D MMMM')}, mulai ${d.format('YYYY')}.`;
     return `Diingatkan sekali untuk ${d.format('D MMMM YYYY')}.`;
@@ -106,8 +108,7 @@ export function ReminderFormScreen({ navigation, route }: Props) {
         <Text style={styles.title}>{isEdit ? 'Ubah pengingat' : 'Pengingat baru'}</Text>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm contentContainerStyle={styles.content}>
           <Input
             label="Nama tagihan"
             placeholder="Contoh: Listrik PLN, BPJS, Netflix"
@@ -127,12 +128,17 @@ export function ReminderFormScreen({ navigation, route }: Props) {
           </View>
 
           <DateInput
-            label={repeat === 'once' ? 'Tanggal jatuh tempo' : 'Jatuh tempo pertama'}
+            label={repeat === 'once' ? 'Tanggal jatuh tempo' : repeat === 'daily' ? 'Mulai tanggal' : 'Jatuh tempo pertama'}
             value={dueDate}
             onChange={setDueDate}
             error={errors.dueDate}
           />
-          <Text style={styles.hint}>{dueHint} Notifikasi muncul 3 hari sebelumnya dan di hari H jam 09.00.</Text>
+          <Text style={styles.hint}>
+            {dueHint}{' '}
+            {repeat === 'daily'
+              ? 'Notifikasi muncul tiap hari jam 09.00.'
+              : 'Notifikasi muncul 3 hari sebelumnya dan di hari H jam 09.00.'}
+          </Text>
 
           <Text style={styles.label}>Kategori saat dicatat (opsional)</Text>
           <View style={styles.chipWrap}>
@@ -151,8 +157,7 @@ export function ReminderFormScreen({ navigation, route }: Props) {
           {isEdit && (
             <Button title="Hapus" onPress={handleDelete} variant="ghost" fullWidth textStyle={{ color: COLORS.danger }} />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

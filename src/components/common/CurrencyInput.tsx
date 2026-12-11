@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { TextInput, View, Text, StyleSheet } from 'react-native';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../theme';
+import { useKeyboardFormScroll } from './KeyboardForm';
 
 interface CurrencyInputProps {
   label?: string;
@@ -17,6 +18,8 @@ function formatThousands(rawDigits: string): string {
 
 export function CurrencyInput({ label, value, onChangeText, error, placeholder = '0' }: CurrencyInputProps) {
   const displayValue = formatThousands(value ?? '');
+  const inputRef = useRef<TextInput>(null);
+  const scrollToNode = useKeyboardFormScroll();
 
   const handleChange = (text: string) => {
     const raw = text.replace(/[^0-9]/g, '');
@@ -29,12 +32,14 @@ export function CurrencyInput({ label, value, onChangeText, error, placeholder =
       <View style={[styles.inputRow, error && styles.inputError]}>
         <Text style={styles.prefix}>Rp</Text>
         <TextInput
+          ref={inputRef}
           style={styles.input}
           placeholder={placeholder}
           placeholderTextColor={COLORS.textMuted}
           keyboardType="numeric"
           value={displayValue}
           onChangeText={handleChange}
+          onFocus={() => scrollToNode(inputRef.current)}
         />
       </View>
       {error && <Text style={styles.errorText}>{error}</Text>}

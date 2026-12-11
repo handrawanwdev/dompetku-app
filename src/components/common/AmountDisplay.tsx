@@ -1,7 +1,8 @@
 import React from 'react';
-import { Text, StyleSheet, TextStyle, StyleProp } from 'react-native';
+import { StyleSheet, TextStyle, StyleProp } from 'react-native';
 import { COLORS, FONTS } from '../../theme';
 import { formatCurrency } from '../../utils/currency';
+import { FlashText } from './FlashText';
 
 interface AmountDisplayProps {
   amount: number;
@@ -34,9 +35,9 @@ export function AmountDisplay({
     : COLORS.text;
 
   return (
-    <Text style={[styles.base, { fontSize: sizes[size], color }, style]}>
+    <FlashText watch={amount} style={[styles.base, { fontSize: sizes[size], color }, style]}>
       {formatCurrency(Math.abs(amount), currency)}
-    </Text>
+    </FlashText>
   );
 }
 

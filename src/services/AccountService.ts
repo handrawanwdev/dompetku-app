@@ -8,7 +8,6 @@ import { ExpenseModel } from '../models/ExpenseModel';
 import { GoalModel } from '../models/GoalModel';
 import { getAccountBalances, getBalances, mainAccountId } from './AllocationService';
 import { today } from '../utils/date';
-import { OPENING_CATEGORY } from '../utils/journal';
 
 // Kantong = tempat uang berada (BCA, Blu, GoPay, tunai).
 // Saldo kantong = pemasukan ke kantong − uang keluar dari kantong ± pindah saldo.
@@ -51,6 +50,25 @@ export const ACCOUNT_PRESETS: { name: string; type: AccountType }[] = [
 
 export { getAccountBalances };
 
+/**
+ * Masukkan uang yang belum masuk kantong ke satu kantong.
+ * Tidak mengubah saldo total. Must run inside realm.write().
+ */
+export function allocateUnassigned(realm: Realm, toId: string, amount?: number) {
+  const avail = Math.max(0, getUnassigned(realm));
+  const n = Math.min(amount ?? avail, avail);
+  if (n < 1 || !toId) return;
+  realm.create(TransferModel, {
+    _id: new Realm.BSON.ObjectId(),
+    date: today(),
+    createdAt: new Date(),
+    fromId: '',
+    toId,
+    amount: n,
+    note: 'Masuk kantong',
+  });
+}
+
 /** Saldo total yang belum tercatat ada di kantong mana. */
 export function getUnassigned(realm: Realm, balances = getAccountBalances(realm)): number {
   let inPockets = 0;
@@ -64,49 +82,6 @@ export const getMainAccountId = mainAccountId;
 /** Jadikan satu kantong sebagai utama. Must run inside realm.write(). */
 export function setMainAccount(realm: Realm, id: string) {
   for (const a of realm.objects(AccountModel)) a.isMain = a._id.toHexString() === id;
-}
-
-/**
- * Samakan saldo kantong dengan saldo aslinya. Must run inside realm.write().
- * Naik: ambil dulu dari saldo yang belum masuk kantong, sisanya dicatat sebagai
- * penyesuaian (menambah saldo total). Turun: kelebihannya kembali ke "belum masuk kantong".
- * isNew = kantong baru: sisanya dicatat sebagai pemasukan "Saldo awal", bukan penyesuaian.
- */
-export function setAccountBalance(realm: Realm, accountId: string, target: number, isNew = false) {
-  const balances = getAccountBalances(realm);
-  const diff = target - (balances.get(accountId) ?? 0);
-  if (Math.abs(diff) < 1) return;
-
-  const base = { date: today(), createdAt: new Date() };
-  if (diff > 0) {
-    const take = Math.min(diff, Math.max(getUnassigned(realm, balances), 0));
-    if (take >= 1) {
-      realm.create(TransferModel, { ...base, fromId: '', toId: accountId, amount: take, note: 'Saldo awal' });
-    }
-    const rest = diff - take;
-    if (rest >= 1) {
-      if (isNew) addOpeningBalance(realm, accountId, rest);
-      else addAdjustment(realm, accountId, rest);
-    }
-  } else {
-    realm.create(TransferModel, { ...base, fromId: accountId, toId: '', amount: -diff, note: 'Penyesuaian saldo' });
-  }
-}
-
-/** Pemasukan "Saldo awal" untuk kantong baru. Must run inside realm.write(). */
-export function addOpeningBalance(realm: Realm, accountId: string, amount: number) {
-  realm.create(IncomeModel, {
-    _id: new Realm.BSON.ObjectId(),
-    date: today(),
-    category: OPENING_CATEGORY,
-    amount,
-    allocationCash: amount,
-    note: '',
-    isInternal: false,
-    type: 'active',
-    accountId,
-    createdAt: new Date(),
-  });
 }
 
 /**

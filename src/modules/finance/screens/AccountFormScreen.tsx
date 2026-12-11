@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { View, ScrollView, TouchableOpacity, StyleSheet, StatusBar, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, TouchableOpacity, StyleSheet, StatusBar, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRealm, useQuery } from '@realm/react';
@@ -7,7 +7,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Realm from 'realm';
 
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from '../../../theme';
-import { Text, Button, Input, CurrencyInput, BackButton } from '../../../components/common';
+import { Text, Button, Input, BackButton, KeyboardForm } from '../../../components/common';
 import { AccountModel } from '../../../models/AccountModel';
 import {
   ACCOUNT_PRESETS,
@@ -15,40 +15,40 @@ import {
   accountLabel,
   deleteAccount,
   getAccountBalances,
-  setAccountBalance,
   setMainAccount,
   type AccountType,
 } from '../../../services/AccountService';
 import { formatCurrency } from '../../../utils/currency';
 import type { RootStackParamList } from '../../../navigation/types';
+import { useRealmRevision } from '../../../hooks/useRealmRevision';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AccountForm'>;
 
-/** Tambah / ubah kantong. Saldo diisi sesuai saldo aslinya di bank / aplikasi. */
+/** Tambah / ubah kantong. Saldo hanya dari transaksi (uang masuk, keluar, pindah). */
 export function AccountFormScreen({ navigation, route }: Props) {
   const { id, savings } = route.params ?? {};
   const realm = useRealm();
+  const rev = useRealmRevision();
   const accounts = useQuery(AccountModel);
   const existing = useMemo(
     () => (id ? realm.objectForPrimaryKey(AccountModel, new Realm.BSON.ObjectId(id)) : null),
-    [realm, id],
+    [realm, id, rev],
   );
-  const currentBalance = useMemo(
-    () => (id ? getAccountBalances(realm).get(id) ?? 0 : 0),
-    [realm, id],
-  );
+  const currentBalance = id ? getAccountBalances(realm).get(id) ?? 0 : 0;
 
   const [name, setName] = useState(existing?.name ?? '');
   const [subName, setSubName] = useState(existing?.subName ?? '');
   const [type, setType] = useState<AccountType>((existing?.type as AccountType) ?? 'bank');
-  const [balance, setBalance] = useState(existing ? String(Math.max(0, Math.round(currentBalance))) : '');
   const [isMain, setIsMain] = useState(existing ? existing.isMain : accounts.length === 0 && !savings);
   const [isSavings, setIsSavings] = useState(existing ? existing.isSavings : Boolean(savings));
+  const savingRef = useRef(false);
 
   const usedNames = new Set(accounts.map((a) => a.name.toLowerCase()));
   const presets = ACCOUNT_PRESETS.filter((p) => !usedNames.has(p.name.toLowerCase()));
 
   const handleSave = () => {
+    if (savingRef.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
       Alert.alert('Nama belum diisi', 'Isi nama kantong dulu, misal BCA atau GoPay.');
@@ -69,8 +69,7 @@ export function AccountFormScreen({ navigation, route }: Props) {
       );
       return;
     }
-    const target = parseFloat(balance || '0');
-
+    savingRef.current = true;
     realm.write(() => {
       let acc = existing;
       if (acc) {
@@ -84,9 +83,8 @@ export function AccountFormScreen({ navigation, route }: Props) {
       const accId = acc._id.toHexString();
       if (isMain) setMainAccount(realm, accId);
       else if (acc.isMain) acc.isMain = false;
-      if (!existing || Math.abs(target - currentBalance) >= 1) setAccountBalance(realm, accId, target, !existing);
     });
-    navigation.goBack();
+    afterDataCommit(() => navigation.goBack());
   };
 
   const handleDelete = () => {
@@ -101,7 +99,7 @@ export function AccountFormScreen({ navigation, route }: Props) {
           style: 'destructive',
           onPress: () => {
             realm.write(() => deleteAccount(realm, existing));
-            navigation.pop(2);
+            afterDataCommit(() => navigation.pop(2));
           },
         },
       ],
@@ -116,8 +114,7 @@ export function AccountFormScreen({ navigation, route }: Props) {
         <Text style={styles.title}>{existing ? 'Ubah kantong' : 'Tambah kantong'}</Text>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardForm contentContainerStyle={styles.content}>
           {!existing && presets.length > 0 && (
             <View style={styles.group}>
               <Text style={styles.label}>Pilih cepat</Text>
@@ -174,12 +171,15 @@ export function AccountFormScreen({ navigation, route }: Props) {
             </View>
           </View>
 
-          <CurrencyInput label="Saldo sekarang" value={balance} onChangeText={setBalance} />
-          <Text style={styles.hint}>
-            {existing
-              ? 'Ubah kalau beda dengan saldo di aplikasi bank / e-wallet. Selisihnya dicatat sebagai penyesuaian, bukan pemasukan.'
-              : 'Samakan dengan saldo di aplikasi bank / e-wallet. Transaksi berikutnya otomatis menambah atau mengurangi saldo ini.'}
-          </Text>
+          {existing ? (
+            <Text style={styles.hint}>
+              Saldo {formatCurrency(currentBalance)}. Ubah lewat uang masuk, uang keluar, atau pindah saldo — bukan dari sini.
+            </Text>
+          ) : (
+            <Text style={styles.hint}>
+              Saldo mulai dari 0. Catat uang masuk ke kantong ini, atau pindah dari kantong lain.
+            </Text>
+          )}
 
           <View style={styles.group}>
             <Text style={styles.label}>Kantong ini buat apa?</Text>
@@ -232,8 +232,7 @@ export function AccountFormScreen({ navigation, route }: Props) {
           {existing && (
             <Button title="Hapus kantong" onPress={handleDelete} variant="danger" fullWidth style={{ marginTop: SPACING.md }} />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

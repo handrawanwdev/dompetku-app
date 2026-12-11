@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, StatusBar, Alert, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, StatusBar, Alert, TouchableOpacity } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useRealm, useObject } from '@realm/react';
+import { useRealm, useQuery } from '@realm/react';
 import Realm from 'realm';
 
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from '../../../theme';
-import { Text, Button, Input, CurrencyInput, DateInput, BackButton } from '../../../components/common';
+import { Text, Button, Input, CurrencyInput, DateInput, BackButton, KeyboardForm } from '../../../components/common';
 import { GoalModel } from '../../../models/GoalModel';
 import { GOAL_ICONS, deleteGoal, syncGoalStatus } from '../../../services/GoalService';
 import { today } from '../../../utils/date';
 import { AccountPicker } from '../../finance/components/AccountPicker';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
+import { isAlive } from '../../../utils/journal';
 import type { GoalStackParamList } from '../types';
 
 type Props = NativeStackScreenProps<GoalStackParamList, 'GoalForm'>;
@@ -21,9 +23,12 @@ const toNumber = (v: string) => parseFloat(v.replace(/[^0-9.]/g, '')) || 0;
 export function GoalFormScreen({ navigation, route }: Props) {
   const { id } = route.params ?? {};
   const realm = useRealm();
-  const key = useMemo(() => (id ? new Realm.BSON.ObjectId(id) : new Realm.BSON.ObjectId()), [id]);
-  const existing = useObject(GoalModel, key);
-  const isEdit = Boolean(id && existing);
+  const allGoals = useQuery(GoalModel);
+  const existing = useMemo(() => {
+    if (!id) return null;
+    return allGoals.find((g) => isAlive(g) && g._id.toHexString() === id) ?? null;
+  }, [allGoals, id]);
+  const isEdit = Boolean(id && isAlive(existing));
 
   const [name, setName] = useState('');
   const [icon, setIcon] = useState<string>(GOAL_ICONS[0]);
@@ -34,7 +39,7 @@ export function GoalFormScreen({ navigation, route }: Props) {
   const [errors, setErrors] = useState<{ name?: string; target?: string; deadline?: string }>({});
 
   useEffect(() => {
-    if (!existing || !id) return;
+    if (!isAlive(existing) || !id) return;
     setName(existing.name);
     setIcon(existing.icon);
     setTarget(String(existing.target));
@@ -60,22 +65,23 @@ export function GoalFormScreen({ navigation, route }: Props) {
         accountId,
         note: note.trim(),
       };
-      const goal = isEdit && existing ? Object.assign(existing, data) : realm.create(GoalModel, data);
+      const goal = isEdit && isAlive(existing) ? Object.assign(existing, data) : realm.create(GoalModel, data);
       syncGoalStatus(realm, goal._id.toHexString());
     });
-    navigation.goBack();
+    afterDataCommit(() => navigation.goBack());
   };
 
   const handleDelete = () => {
-    if (!existing) return;
-    Alert.alert('Hapus goal', `Hapus "${existing.name}"? Setorannya tetap ada di riwayat dan uangnya tetap di tabungan.`, [
+    if (!isAlive(existing)) return;
+    const label = existing.name;
+    Alert.alert('Hapus goal', `Hapus "${label}"? Setorannya tetap ada di riwayat dan uangnya tetap di tabungan.`, [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Hapus',
         style: 'destructive',
         onPress: () => {
-          realm.write(() => deleteGoal(realm, existing));
-          navigation.popToTop();
+          if (isAlive(existing)) realm.write(() => deleteGoal(realm, existing));
+          afterDataCommit(() => navigation.popToTop());
         },
       },
     ]);
@@ -89,8 +95,7 @@ export function GoalFormScreen({ navigation, route }: Props) {
         <Text style={styles.title}>{isEdit ? 'Ubah goal' : 'Goal baru'}</Text>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm contentContainerStyle={styles.content}>
           <Input
             label="Nama"
             placeholder="Contoh: Dana darurat, Liburan Bali, DP rumah"
@@ -145,8 +150,7 @@ export function GoalFormScreen({ navigation, route }: Props) {
           {isEdit && (
             <Button title="Hapus" onPress={handleDelete} variant="ghost" fullWidth textStyle={{ color: COLORS.danger }} />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

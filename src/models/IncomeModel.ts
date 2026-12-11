@@ -22,7 +22,8 @@ export class IncomeModel extends Realm.Object<IncomeModel> {
   /** AccountModel._id (hex) kantong tujuan. '' = belum ditentukan. */
   accountId!: string;
   /** Sumber baris otomatis: 'investment:<id>' / 'asset:<id>' = hasil jual,
-   * 'debt:<id>' = uang pinjaman masuk. '' = dicatat manual. */
+   * 'debt:<id>' = uang pinjaman masuk, 'passive:<id>:<period>' = pemasukan rutin,
+   * 'dividend:<id>' = dividen investasi. '' = dicatat manual. */
   ref!: string;
   createdAt!: Date;
 

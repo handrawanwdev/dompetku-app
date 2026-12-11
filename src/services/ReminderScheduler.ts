@@ -7,7 +7,7 @@ import { DebtModel } from '../models/DebtModel';
 import { ReminderModel } from '../models/ReminderModel';
 import { getSettings } from '../storage/mmkv';
 import { buildDebtInfos } from '../utils/debt';
-import { buildReminderInfos } from '../utils/reminder';
+import { billLeadDays, buildReminderInfos, periodOf } from '../utils/reminder';
 import type { AppSettings, NotifSettingKey } from '../types';
 import {
   cancelByPrefix,
@@ -49,10 +49,21 @@ function snapshot(realm: Realm): Snapshot {
   // Dua jatuh tempo ke depan per tagihan (yang terdekat + periode sesudahnya), supaya
   // pengingat periode berikutnya tetap ada walau app tidak dibuka.
   const bills = buildReminderInfos(realm.objects(ReminderModel)).flatMap((i) => {
-    const base = { id: i.id, title: i.reminder.title, amount: i.reminder.amount };
+    const base = { id: i.id, title: i.reminder.title, amount: i.reminder.amount, leadDays: billLeadDays(i.repeat) };
     const out: BillReminderInput[] = [];
-    if (i.due) out.push({ ...base, due: i.due.format('YYYY-MM-DD'), period: i.duePeriod });
-    if (i.due && i.followingDue) out.push({ ...base, due: i.followingDue.format('YYYY-MM-DD'), period: i.followingPeriod });
+    const push = (due: dayjs.Dayjs, period: string) => {
+      out.push({ ...base, due: due.format('YYYY-MM-DD'), period });
+    };
+    if (i.due) push(i.due, i.duePeriod);
+    if (i.due && i.followingDue) push(i.followingDue, i.followingPeriod);
+    // Harian: 7 hari ke depan supaya notif tetap ada walau app jarang dibuka.
+    if (i.repeat === 'daily' && i.due) {
+      const from = (i.followingDue ?? i.due).add(1, 'day');
+      for (let n = 0; n < 5; n++) {
+        const d = from.add(n, 'day');
+        push(d, periodOf('daily', d));
+      }
+    }
     return out;
   });
 

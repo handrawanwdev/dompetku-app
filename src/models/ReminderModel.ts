@@ -1,6 +1,6 @@
 import Realm, { ObjectSchema } from 'realm';
 
-export type ReminderRepeat = 'once' | 'monthly' | 'yearly';
+export type ReminderRepeat = 'once' | 'daily' | 'weekly' | 'monthly' | 'yearly';
 
 /**
  * Pengingat tagihan buatan user (listrik, BPJS, langganan, pajak motor).
@@ -15,9 +15,9 @@ export class ReminderModel extends Realm.Object<ReminderModel> {
   /** Nama kategori uang keluar untuk prefill form. '' = bebas. */
   categoryName!: string;
   repeat!: ReminderRepeat;
-  /** 'YYYY-MM-DD' jatuh tempo pertama. monthly pakai tanggalnya, yearly bulan+tanggal. */
+  /** 'YYYY-MM-DD' jatuh tempo pertama. daily tiap hari, weekly hari yang sama, monthly tanggal, yearly bulan+tanggal. */
   dueDate!: string;
-  /** Periode terakhir yang sudah dibayar: 'YYYY-MM' / 'YYYY' / 'once'. '' = belum. */
+  /** Periode terakhir yang sudah dibayar: 'YYYY-MM-DD' / 'YYYY-MM' / 'YYYY' / 'once'. '' = belum. */
   lastDonePeriod!: string;
   createdAt!: Date;
 

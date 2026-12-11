@@ -12,6 +12,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { EXCLUDE_NON_EARNED } from '../../utils/journal';
 import { computeFreedomLevel, type FreedomInput } from '../../utils/freedomLevel';
 import { useDebts } from '../debt/useDebts';
+import { useRealmRevision } from '../../hooks/useRealmRevision';
 
 const EARNED = `date >= $0 AND date <= $1 AND isInternal == false AND ${EXCLUDE_NON_EARNED}`;
 const SPENT = 'date >= $0 AND date <= $1 AND isInternal == false';
@@ -22,6 +23,7 @@ const SPENT = 'date >= $0 AND date <= $1 AND isInternal == false';
  */
 export function useFreedomLevel() {
   const realm = useRealm();
+  const rev = useRealmRevision();
   const incomes = useQuery(IncomeModel);
   const expenses = useQuery(ExpenseModel);
   const investments = useQuery(InvestmentModel, (c) => c.filtered('sold == false'), []);
@@ -77,8 +79,7 @@ export function useFreedomLevel() {
       partial,
       months: n,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realm, incomes, expenses, investments, transfers, accounts, debts, installmentLimit]);
+  }, [realm, rev, incomes, expenses, investments, transfers, accounts, debts, installmentLimit]);
 }
 
 export type FreedomLevelData = ReturnType<typeof useFreedomLevel>;

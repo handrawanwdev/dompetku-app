@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRealm, useQuery } from '@realm/react';
@@ -8,6 +8,7 @@ import Realm from 'realm';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS } from '../../../theme';
 import { Button } from '../../../components/common/Button';
+import { KeyboardForm, useKeyboardFormScroll } from '../../../components/common/KeyboardForm';
 import { CategoryModel } from '../../../models/CategoryModel';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { KIND_META, SPEND_KINDS, isSpendKind, type SpendKind } from '../../../utils/budget';
@@ -16,6 +17,33 @@ import type { RootStackParamList } from '../../../navigation/types';
 type Props = NativeStackScreenProps<RootStackParamList, 'CategoryForm'>;
 
 const EMOJI_OPTIONS = ['📌', '🍜', '🚗', '💡', '📶', '🏠', '🏥', '📚', '🏦', '💳', '🤝', '☕', '🎬', '🛍️', '✈️', '🔒', '🆘', '🎁'];
+
+function CategoryNameInput({
+  value,
+  onChangeText,
+  placeholder,
+  autoFocus,
+}: {
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder: string;
+  autoFocus?: boolean;
+}) {
+  const inputRef = useRef<TextInput>(null);
+  const scrollToNode = useKeyboardFormScroll();
+  return (
+    <TextInput
+      ref={inputRef}
+      style={styles.input}
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor={COLORS.textMuted}
+      autoFocus={autoFocus}
+      onFocus={() => scrollToNode(inputRef.current)}
+    />
+  );
+}
 
 export function CategoryFormScreen({ navigation, route }: Props) {
   const { type, id } = route.params;
@@ -69,15 +97,12 @@ export function CategoryFormScreen({ navigation, route }: Props) {
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm scrollStyle={styles.scroll} contentContainerStyle={styles.content}>
           <Text style={styles.label}>Nama kategori</Text>
-          <TextInput
-            style={styles.input}
+          <CategoryNameInput
             value={name}
             onChangeText={setName}
             placeholder={isExpense ? 'Contoh: Internet, Bensin' : 'Contoh: Gaji, Jualan'}
-            placeholderTextColor={COLORS.textMuted}
             autoFocus={!existing}
           />
 
@@ -126,8 +151,7 @@ export function CategoryFormScreen({ navigation, route }: Props) {
           </View>
 
           <Button title={existing ? 'Simpan' : 'Tambah'} onPress={handleSave} fullWidth style={styles.saveBtn} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

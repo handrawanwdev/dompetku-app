@@ -4,6 +4,7 @@ import { ALL_MODELS } from '../models';
 import { kindFromLegacyCategory } from '../utils/budget';
 import { convertLegacyDebt, type LegacyDebt } from '../utils/debt';
 import { ensureDefaultExpenseCategories, normalizeExpenseCategories } from '../services/CategoryService';
+import { OPENING_CATEGORY } from '../utils/journal';
 
 export const realmConfig: Realm.Configuration = {
   schema: ALL_MODELS,
@@ -20,7 +21,9 @@ export const realmConfig: Realm.Configuration = {
   // progres dihitung dari transaksi yang ditandai. Default '' cukup.
   // v23: Account.subName (keterangan opsional kantong). Default '' cukup.
   // v24: Reminder (pengingat tagihan buatan user). Tabel baru, tanpa migrasi.
-  schemaVersion: 24,
+  // v25: "Saldo awal" kantong ditandai internal — tidak dihitung uang masuk.
+  // v26: PassiveIncome.accountId (kantong tujuan pemasukan rutin). Default '' cukup.
+  schemaVersion: 26,
   onFirstOpen: (realm) => {
     ensureDefaultExpenseCategories(realm);
   },
@@ -102,6 +105,12 @@ export const realmConfig: Realm.Configuration = {
       // Ikon celengan diganti gembok untuk kategori jenis Tabungan.
       for (const c of newRealm.objects('Category').filtered('emoji == "🐷"') as unknown as Array<{ emoji: string }>) {
         c.emoji = '🔒';
+      }
+    }
+    if (oldRealm.schemaVersion < 25) {
+      const rows = newRealm.objects('Income') as unknown as Array<{ category: string; isInternal: boolean }>;
+      for (const i of rows) {
+        if (i.category === OPENING_CATEGORY) i.isInternal = true;
       }
     }
     // v19: kantong (Account) + pindah saldo (Transfer). Transaksi lama accountId '' (belum masuk kantong).

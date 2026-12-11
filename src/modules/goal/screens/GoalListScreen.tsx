@@ -6,7 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS, SHADOWS } from '../../../theme';
-import { Text, EmptyState, ProgressBar, FAB, BackButton } from '../../../components/common';
+import { Text, EmptyState, ProgressBar, FAB, BackButton, FlashText } from '../../../components/common';
 import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
 import { goalStatus, type GoalInfo } from '../../../services/GoalService';
@@ -17,33 +17,32 @@ import type { GoalStackParamList } from '../types';
 type NavProp = NativeStackNavigationProp<GoalStackParamList>;
 
 export function GoalItem({ info, onPress }: { info: GoalInfo; onPress: () => void }) {
-  const { goal } = info;
   const status = goalStatus(info);
   const sub = info.done
-    ? `Tercapai ${formatDate(goal.doneAt || new Date())}`
+    ? `Tercapai ${formatDate(info.doneAt || new Date())}`
     : [
         `Kurang ${formatCurrency(info.remaining)}`,
         info.perMonth ? `${formatCurrency(Math.ceil(info.perMonth))}/bln` : null,
-        goal.deadline ? `s.d. ${formatDate(goal.deadline, 'MMM YYYY')}` : null,
+        info.deadline ? `s.d. ${formatDate(info.deadline, 'MMM YYYY')}` : null,
       ].filter(Boolean).join(' · ');
 
   return (
     <TouchableOpacity style={styles.item} onPress={onPress} activeOpacity={0.7}>
       <View style={styles.itemHead}>
         <View style={styles.itemIcon}>
-          <MaterialIcons name={goal.icon as keyof typeof MaterialIcons.glyphMap} size={ICON_SIZES.md} color={COLORS.saving} />
+          <MaterialIcons name={info.icon as keyof typeof MaterialIcons.glyphMap} size={ICON_SIZES.md} color={COLORS.saving} />
         </View>
-        <Text style={styles.itemName} numberOfLines={1}>{goal.name}</Text>
+        <Text style={styles.itemName} numberOfLines={1}>{info.name}</Text>
         {status && (
           <View style={[styles.badge, { backgroundColor: status.bg }]}>
             <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
           </View>
         )}
       </View>
-      <Text style={styles.itemAmount}>
+      <FlashText watch={info.saved} id={info.id} style={styles.itemAmount}>
         {formatCurrency(Math.max(info.saved, 0))}
-        <Text style={styles.itemTarget}> / {formatCurrency(goal.target)}</Text>
-      </Text>
+        <Text style={styles.itemTarget}> / {formatCurrency(info.target)}</Text>
+      </FlashText>
       <ProgressBar progress={info.progress} color={COLORS.saving} style={{ marginTop: SPACING.sm }} />
       <Text style={styles.itemSub} numberOfLines={1}>{sub}</Text>
     </TouchableOpacity>
@@ -62,7 +61,7 @@ export function GoalListScreen() {
     const allocated = goals.reduce((s, g) => s + Math.max(g.saved, 0), 0);
     return {
       saved: active.reduce((s, g) => s + Math.max(g.saved, 0), 0),
-      target: active.reduce((s, g) => s + g.goal.target, 0),
+      target: active.reduce((s, g) => s + g.target, 0),
       over: allocated - savingsBalance,
     };
   }, [goals, active, savingsBalance]);
@@ -87,7 +86,7 @@ export function GoalListScreen() {
           {active.length > 0 && (
             <View style={styles.summary}>
               <Text style={styles.summaryLabel}>Terkumpul untuk {active.length} goal aktif</Text>
-              <Text style={styles.summaryAmount}>{formatCurrency(summary.saved)}</Text>
+              <FlashText watch={summary.saved} style={styles.summaryAmount}>{formatCurrency(summary.saved)}</FlashText>
               <Text style={styles.summarySub}>dari total target {formatCurrency(summary.target)}</Text>
             </View>
           )}

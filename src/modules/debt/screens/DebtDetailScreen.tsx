@@ -6,7 +6,7 @@ import { useQuery } from '@realm/react';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS, SHADOWS } from '../../../theme';
-import { Text, Button, ProgressBar, BackButton } from '../../../components/common';
+import { Text, Button, ProgressBar, BackButton, FlashText } from '../../../components/common';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { formatCurrency } from '../../../utils/currency';
 import { formatDate } from '../../../utils/date';
@@ -67,7 +67,7 @@ export function DebtDetailScreen({ navigation, route }: Props) {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
           <Text style={styles.cardLabel}>{info.lunas ? 'Sudah lunas' : 'Sisa'}</Text>
-          <Text style={styles.cardAmount}>{formatCurrency(info.remaining)}</Text>
+          <FlashText watch={info.remaining} style={styles.cardAmount}>{formatCurrency(info.remaining)}</FlashText>
           <ProgressBar progress={info.progress} color={COLORS.obligation} style={{ marginTop: SPACING.md }} />
           <Text style={styles.cardSub}>
             Terbayar {formatCurrency(info.paid)} dari {formatCurrency(debt.totalAmount)}
@@ -107,7 +107,9 @@ export function DebtDetailScreen({ navigation, route }: Props) {
                   {e.note ? ` · ${e.note}` : ''}
                 </Text>
               </View>
-              <Text style={styles.paymentAmount}>{formatCurrency(e.amount)}</Text>
+              <FlashText watch={e.amount} id={e._id.toHexString()} style={styles.paymentAmount}>
+                {formatCurrency(e.amount)}
+              </FlashText>
             </TouchableOpacity>
           ))
         )}

@@ -18,6 +18,7 @@ import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { AppLockGate } from './AppLockGate';
 import { pauseAutoLock, useAppLock } from '../services/AppLockService';
 import { BirthdaySurprise } from '../modules/birthday/BirthdaySurprise';
+import { useDataFlashHost } from '../utils/dataFlash';
 
 installGlobalErrorHandlers();
 
@@ -62,6 +63,7 @@ function AppInner() {
   const [navReady, setNavReady] = useState(false);
   const locked = useAppLock((s) => s.locked);
   useOpenFromNotification(navReady);
+  useDataFlashHost();
 
   useEffect(() => {
     loadSettings();

@@ -120,11 +120,14 @@ export interface BillReminderInput {
   due: string;
   /** Periode milik `due` (lihat utils/reminder periodOf). */
   period: string;
+  /** 0 = cuma hari H (pengingat harian). Default H-3. */
+  leadDays?: number;
 }
 
 /**
- * Pengingat tagihan buatan user: H-3 dan hari H jam 09:00. Tiap tagihan dikirim
- * dua jatuh tempo ke depan (lihat ReminderScheduler). Jadwal digeser maju saat
+ * Pengingat tagihan buatan user: H-n (default 3) dan hari H jam 09:00.
+ * Pengingat harian cuma hari H. Tiap tagihan dikirim dua jatuh tempo ke depan
+ * (harian sampai 7 hari; lihat ReminderScheduler). Jadwal digeser maju saat
  * app dibuka atau dari background task.
  */
 export async function refreshBillReminders(bills: BillReminderInput[]) {
@@ -133,19 +136,22 @@ export async function refreshBillReminders(bills: BillReminderInput[]) {
 
   for (const b of bills) {
     const at = dayjs(b.due).hour(BILL_REMINDER_HOUR).minute(0).second(0);
-    const before = at.subtract(BILL_LEAD_DAYS, 'day');
+    const lead = b.leadDays ?? BILL_LEAD_DAYS;
     const amount = b.amount > 0 ? `${formatCurrency(b.amount)} ` : '';
     // Dibaca saat notif diketuk: buka form uang keluar yang sudah terisi.
     const data = { billId: b.id, billPeriod: b.period };
 
-    if (before.isAfter(now)) {
-      await scheduleAt(
-        `bill-${b.id}-${b.period}-h${BILL_LEAD_DAYS}`,
-        before.toDate(),
-        `⏰ ${b.title} jatuh tempo ${BILL_LEAD_DAYS} hari lagi`,
-        `Bayar ${amount}sebelum ${at.format('D MMM')}`,
-        data,
-      );
+    if (lead > 0) {
+      const before = at.subtract(lead, 'day');
+      if (before.isAfter(now)) {
+        await scheduleAt(
+          `bill-${b.id}-${b.period}-h${lead}`,
+          before.toDate(),
+          `⏰ ${b.title} jatuh tempo ${lead} hari lagi`,
+          `Bayar ${amount}sebelum ${at.format('D MMM')}`,
+          data,
+        );
+      }
     }
     if (at.isAfter(now)) {
       await scheduleAt(

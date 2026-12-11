@@ -7,12 +7,14 @@ import dayjs from 'dayjs';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../../theme';
 import { Card } from '../../../components/common/Card';
 import { EmptyState } from '../../../components/common/EmptyState';
+import { FlashText } from '../../../components/common/FlashText';
 import { GroupedBarChart } from '../../../components/charts/GroupedBarChart';
 import { IncomeModel } from '../../../models/IncomeModel';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { formatCurrency, formatCompact } from '../../../utils/currency';
 import { MaterialIcons } from '@expo/vector-icons';
 import { KIND_META, SPEND_KINDS, isSpendKind, type SpendKind } from '../../../utils/budget';
+import { useRealmRevision } from '../../../hooks/useRealmRevision';
 
 /** Total uang keluar per jenis. Semua jenis selalu ada (termasuk yang Rp0). */
 function kindBreakdown(rows: Iterable<{ kind: string; amount: number }>) {
@@ -39,7 +41,9 @@ function KindBarList({ items, total }: { items: { kind: SpendKind; amount: numbe
               </View>
             </View>
             <View style={styles.catAmountWrap}>
-              <Text style={[styles.catAmount, item.amount === 0 && { color: COLORS.textMuted }]}>{formatCompact(item.amount)}</Text>
+              <FlashText watch={item.amount} id={item.kind} style={[styles.catAmount, item.amount === 0 && { color: COLORS.textMuted }]}>
+                {formatCompact(item.amount)}
+              </FlashText>
               <Text style={styles.catPct}>{pct.toFixed(0)}%</Text>
             </View>
           </View>
@@ -79,7 +83,9 @@ function CategoryBarList({ items, total, color }: { items: { category: string; a
               </View>
             </View>
             <View style={styles.catAmountWrap}>
-              <Text style={styles.catAmount}>{formatCompact(item.amount)}</Text>
+              <FlashText watch={item.amount} id={item.category} style={styles.catAmount}>
+                {formatCompact(item.amount)}
+              </FlashText>
               <Text style={styles.catPct}>{pct.toFixed(0)}%</Text>
             </View>
           </View>
@@ -93,7 +99,7 @@ function SummaryBox({ label, value, sub, color, bg }: { label: string; value: st
   return (
     <View style={[styles.summaryBox, { backgroundColor: bg }]}>
       <Text style={[styles.summaryBoxLabel, { color }]}>{label}</Text>
-      <Text style={[styles.summaryBoxValue, { color }]}>{value}</Text>
+      <FlashText watch={value} style={[styles.summaryBoxValue, { color }]}>{value}</FlashText>
       {sub ? <Text style={[styles.summaryBoxSub, { color }]}>{sub}</Text> : null}
     </View>
   );
@@ -104,6 +110,7 @@ export function ReportScreen() {
   const [monthCursor, setMonthCursor] = useState(() => dayjs());
   const [yearCursor, setYearCursor] = useState(() => dayjs().year());
 
+  const rev = useRealmRevision();
   const incomes = useQuery(IncomeModel, (c) => c.filtered('isInternal == false'), []);
   const expenses = useQuery(ExpenseModel, (c) => c.filtered('isInternal == false'), []);
 
@@ -128,7 +135,7 @@ export function ReportScreen() {
       expenseByKind,
       count: mIncomes.length + mExpenses.length,
     };
-  }, [incomes, expenses, monthCursor]);
+  }, [incomes, expenses, monthCursor, rev]);
 
   const yearly = useMemo(() => {
     const months = Array.from({ length: 12 }, (_, i) => {
@@ -159,7 +166,7 @@ export function ReportScreen() {
       expenseByKind,
       count: yIncomes.length + yExpenses.length,
     };
-  }, [incomes, expenses, yearCursor]);
+  }, [incomes, expenses, yearCursor, rev]);
 
   return (
     <SafeAreaView style={styles.safe}>

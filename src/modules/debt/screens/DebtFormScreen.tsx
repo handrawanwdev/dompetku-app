@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, StatusBar, Alert, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, StatusBar, Alert, TouchableOpacity } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -7,7 +7,7 @@ import { useRealm, useObject } from '@realm/react';
 import Realm from 'realm';
 
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from '../../../theme';
-import { Text, Button, Input, CurrencyInput, BackButton } from '../../../components/common';
+import { Text, Button, Input, CurrencyInput, BackButton, KeyboardForm } from '../../../components/common';
 import { DebtModel } from '../../../models/DebtModel';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { IncomeModel } from '../../../models/IncomeModel';
@@ -16,6 +16,7 @@ import { loanRef } from '../../../utils/journal';
 import { getLoanIncome, mainAccountId, syncLoanIncome } from '../../../services/AllocationService';
 import { AccountPicker } from '../../finance/components/AccountPicker';
 import type { DebtStackParamList } from '../types';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
 
 type Props = NativeStackScreenProps<DebtStackParamList, 'DebtForm'>;
 
@@ -63,6 +64,10 @@ export function DebtFormScreen({ navigation, route }: Props) {
     if (toNumber(total) <= 0) next.total = 'Isi total yang harus dibayar';
     if (dueDate && (!day || day < 1 || day > 31)) next.dueDate = 'Tanggal 1 sampai 31';
     if (loanIn && toNumber(loanAmount) <= 0) next.loan = 'Isi uang yang diterima';
+    if (loanIn && !loanAccount) {
+      Alert.alert('Kantong belum dipilih', 'Pilih kantong yang menerima uang pinjaman.');
+      return;
+    }
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -82,7 +87,7 @@ export function DebtFormScreen({ navigation, route }: Props) {
         loanIn ? { amount: toNumber(loanAmount), accountId: loanAccount, date: debt.startDate, note: `Pinjaman ${data.name}` } : null,
       );
     });
-    navigation.goBack();
+    afterDataCommit(() => navigation.goBack());
   };
 
   const handleDelete = () => {
@@ -100,7 +105,7 @@ export function DebtFormScreen({ navigation, route }: Props) {
             for (const i of realm.objects(IncomeModel).filtered('ref == $0', loanRef(debtId))) i.ref = '';
             realm.delete(existing);
           });
-          navigation.popToTop();
+          afterDataCommit(() => navigation.popToTop());
         },
       },
     ]);
@@ -114,8 +119,7 @@ export function DebtFormScreen({ navigation, route }: Props) {
         <Text style={styles.title}>{isEdit ? 'Ubah cicilan/utang' : 'Cicilan atau utang baru'}</Text>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm contentContainerStyle={styles.content}>
           <Input
             label="Nama"
             placeholder="Contoh: Cicilan motor, Kartu kredit BCA"
@@ -177,8 +181,7 @@ export function DebtFormScreen({ navigation, route }: Props) {
               textStyle={{ color: COLORS.danger }}
             />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

@@ -5,7 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 
 import { COLORS, FONTS, SPACING, RADIUS, SHADOWS } from '../../../theme';
-import { Text, EmptyState, ProgressBar, FAB, BackButton } from '../../../components/common';
+import { Text, EmptyState, ProgressBar, FAB, BackButton, FlashText } from '../../../components/common';
 import { formatCurrency } from '../../../utils/currency';
 import { getReminderStatus, type DebtInfo } from '../../../utils/debt';
 import type { DebtModel } from '../../../models/DebtModel';
@@ -40,7 +40,9 @@ function DebtItem({ info, onPress }: { info: DebtInfo<DebtModel>; onPress: () =>
       </View>
       {!info.lunas && (
         <>
-          <Text style={styles.itemRemaining}>Sisa {formatCurrency(info.remaining)}</Text>
+          <FlashText watch={info.remaining} id={info.id} style={styles.itemRemaining}>
+            Sisa {formatCurrency(info.remaining)}
+          </FlashText>
           <ProgressBar progress={info.progress} color={COLORS.obligation} style={{ marginTop: SPACING.sm }} />
           <Text style={styles.itemSub}>{sub}</Text>
         </>
@@ -85,7 +87,7 @@ export function DebtListScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.summary}>
             <Text style={styles.summaryLabel}>Sisa utang</Text>
-            <Text style={styles.summaryAmount}>{formatCurrency(summary.remaining)}</Text>
+            <FlashText watch={summary.remaining} style={styles.summaryAmount}>{formatCurrency(summary.remaining)}</FlashText>
             {summary.dueCount > 0 && (
               <Text style={styles.summarySub}>
                 Cicilan {formatCurrency(summary.perMonth)}/bln · sudah bayar {summary.paidCount} dari {summary.dueCount} bulan ini

@@ -14,19 +14,21 @@ import { MaterialIcons } from "@expo/vector-icons";
 import dayjs from "dayjs";
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS, SHADOWS } from "../../../theme";
-import { Text, EmptyState, FAB, TxRow, DayHeader, groupByDate, type DaySection } from "../../../components/common";
+import { Text, EmptyState, FAB, TxRow, DayHeader, FlashText, groupByDate, type DaySection } from "../../../components/common";
 import { IncomeModel } from "../../../models/IncomeModel";
 import { ExpenseModel } from "../../../models/ExpenseModel";
 import { CategoryModel } from "../../../models/CategoryModel";
 import { AccountModel } from "../../../models/AccountModel";
 import { formatCurrency } from "../../../utils/currency";
 import { useRootNavigation } from "../../../navigation/types";
+import { useRealmRevision } from "../../../hooks/useRealmRevision";
 import { KIND_META, SPEND_KINDS, isSpendKind, isKeptKind, type SpendKind } from "../../../utils/budget";
 import {
   OPENING_CATEGORY,
   LOAN_CATEGORY,
   EXCLUDE_NON_EARNED,
   isLockedIncome,
+  isAlive,
 } from "../../../utils/journal";
 
 type ActiveTab = "income" | "expense";
@@ -122,6 +124,7 @@ export function CashflowScreen() {
   const ym = month.format("YYYY-MM");
   const isCurrentMonth = month.isSame(thisMonth, "month");
 
+  const rev = useRealmRevision();
   const allIncomes = useQuery(IncomeModel);
   const allExpenses = useQuery(ExpenseModel);
   const categories = useQuery(CategoryModel);
@@ -130,7 +133,7 @@ export function CashflowScreen() {
     const map: Record<string, string> = {};
     for (const a of accounts) map[a._id.toHexString()] = a.name;
     return map;
-  }, [accounts]);
+  }, [accounts, rev]);
   // Kantong yang dipilih sudah dihapus: anggap semua kantong.
   const activePocket = pocket !== ALL && !accountName[pocket] ? ALL : pocket;
 
@@ -145,11 +148,11 @@ export function CashflowScreen() {
   const monthIncomes = useMemo(() => {
     const base = allIncomes.filtered("date BEGINSWITH $0 AND isInternal == false", ym);
     return (activePocket === ALL ? base : base.filtered("accountId == $0", activePocket)).sorted([["date", true], ["createdAt", true]]);
-  }, [allIncomes, ym, activePocket]);
+  }, [allIncomes, ym, activePocket, rev]);
   const monthExpenses = useMemo(() => {
     const base = allExpenses.filtered("date BEGINSWITH $0 AND isInternal == false", ym);
     return (activePocket === ALL ? base : base.filtered("accountId == $0 OR toAccountId == $0", activePocket)).sorted([["date", true], ["createdAt", true]]);
-  }, [allExpenses, ym, activePocket]);
+  }, [allExpenses, ym, activePocket, rev]);
 
   const pocketOptions = useMemo<ChipOption[]>(
     () =>
@@ -166,7 +169,7 @@ export function CashflowScreen() {
     () =>
       allIncomes.filtered(EARNED_FILTER, ym).reduce((s, i) => s + i.amount, 0) -
       allExpenses.filtered(SPENT_FILTER, ym).reduce((s, e) => s + e.amount, 0),
-    [allIncomes, allExpenses, ym],
+    [allIncomes, allExpenses, ym, rev],
   );
 
   // Chip hanya untuk kategori/jenis yang ada di bulan ini, urut dari total terbesar.
@@ -195,10 +198,10 @@ export function CashflowScreen() {
   const items = useMemo<Item[]>(() => {
     if (isIncome) {
       const src = incomeFilter === ALL ? monthIncomes : monthIncomes.filtered("category == $0", incomeFilter);
-      return src.map((data) => ({ kind: "income" as const, data }));
+      return src.filter(isAlive).map((data) => ({ kind: "income" as const, data }));
     }
-    const src = expenseFilter === ALL ? monthExpenses : monthExpenses.filter((e) => (isSpendKind(e.kind) ? e.kind : "need") === expenseFilter);
-    return src.map((data) => ({ kind: "expense" as const, data }));
+    const src = expenseFilter === ALL ? monthExpenses : monthExpenses.filter((e) => isAlive(e) && (isSpendKind(e.kind) ? e.kind : "need") === expenseFilter);
+    return src.filter(isAlive).map((data) => ({ kind: "expense" as const, data }));
   }, [isIncome, incomeFilter, expenseFilter, monthIncomes, monthExpenses]);
 
   const sections = useMemo(
@@ -256,6 +259,7 @@ export function CashflowScreen() {
             subtitle={subtitle}
             amount={`+${formatCurrency(i.amount)}`}
             amountColor={COLORS.income}
+            flashKey={i._id.toHexString()}
             onPress={onPress}
           />
         );
@@ -279,6 +283,7 @@ export function CashflowScreen() {
           badge={e.source === "savings" ? { label: "dari tabungan", color: COLORS.saving } : undefined}
           amount={`${kept ? "" : "−"}${formatCurrency(e.amount)}`}
           amountColor={kept ? meta.color : COLORS.expense}
+          flashKey={e._id.toHexString()}
           onPress={() => navigation.navigate("ExpenseForm", { id: e._id.toHexString() })}
         />
       );
@@ -317,10 +322,10 @@ export function CashflowScreen() {
 
         <View style={styles.monthCenter}>
           <Text style={styles.monthTitle}>{month.format("MMMM YYYY")}</Text>
-          <Text style={[styles.monthNet, { color: net >= 0 ? COLORS.income : COLORS.expense }]}>
+          <FlashText watch={net} id={month.format("YYYY-MM")} style={[styles.monthNet, { color: net >= 0 ? COLORS.income : COLORS.expense }]}>
             Selisih {net >= 0 ? "+" : "−"}
             {formatCurrency(Math.abs(net))}
-          </Text>
+          </FlashText>
         </View>
 
         <TouchableOpacity
@@ -364,9 +369,14 @@ export function CashflowScreen() {
                   {tab === "income" ? "Uang masuk" : "Uang keluar"}
                 </Text>
               </View>
-              <Text style={[styles.segAmount, { color: active ? color : COLORS.textSecondary }]} numberOfLines={1}>
+              <FlashText
+                watch={tab === "income" ? incomeTotal : expenseTotal}
+                id={`${tab}-${month.format("YYYY-MM")}`}
+                style={[styles.segAmount, { color: active ? color : COLORS.textSecondary }]}
+                numberOfLines={1}
+              >
                 {formatCurrency(tab === "income" ? incomeTotal : expenseTotal)}
-              </Text>
+              </FlashText>
             </TouchableOpacity>
           );
         })}
@@ -473,7 +483,7 @@ const styles = StyleSheet.create({
   navBtnDisabled: { opacity: 0.35 },
   monthCenter: { flex: 1, alignItems: "center" },
   monthTitle: { fontSize: FONTS.xl, fontWeight: "700", color: COLORS.text },
-  monthNet: { fontSize: FONTS.sm, fontWeight: "600", marginTop: 2 },
+  monthNet: { fontSize: FONTS.sm, fontWeight: "600", marginTop: 2, textAlign: "center" },
   backToNow: { alignSelf: "center", marginTop: SPACING.xs },
   backToNowText: { fontSize: FONTS.sm, fontWeight: "600", color: COLORS.primary },
 
@@ -494,7 +504,7 @@ const styles = StyleSheet.create({
   segItemActive: { backgroundColor: COLORS.card, ...SHADOWS.sm },
   segLabelRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   segLabel: { fontSize: FONTS.sm, fontWeight: "600", color: COLORS.textSecondary },
-  segAmount: { fontSize: FONTS.lg, fontWeight: "800", marginTop: 2 },
+  segAmount: { fontSize: FONTS.lg, fontWeight: "800", marginTop: 2, textAlign: "center" },
 
   chipScroll: { flexGrow: 0, flexShrink: 0, marginTop: SPACING.md },
   chipScrollTight: { marginTop: SPACING.sm },

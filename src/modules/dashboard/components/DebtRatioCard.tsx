@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Card, Text } from "../../../components/common";
+import { Card, Text, FlashText } from "../../../components/common";
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from "../../../theme";
 import { formatCurrency } from "../../../utils/currency";
 import { useRootNavigation } from "../../../navigation/types";
@@ -66,7 +66,7 @@ export function DebtRatioCard({
           <View style={styles.head}>
             <View style={{ flex: 1 }}>
               <Text style={styles.caption}>Cicilan per bulan</Text>
-              <Text style={styles.amount}>{formatCurrency(monthlyInstallment)}</Text>
+              <FlashText watch={monthlyInstallment} style={styles.amount}>{formatCurrency(monthlyInstallment)}</FlashText>
             </View>
             {showRatio && (
               <View style={[styles.badge, { backgroundColor: t.bg }]}>

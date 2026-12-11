@@ -95,6 +95,39 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$JAVA_HOME
 
 Emulator belum running. Buka Device Manager di Android Studio → klik ▶ pada AVD → tunggu booting.
 
+### Error: INSTALL_FAILED_INSUFFICIENT_STORAGE
+
+Build APK sukses, install ke emulator gagal. `/data` emulator penuh (AVD Pixel_8 filesystem ~6G meskipun `config.ini` sudah 12G — ukuran baru hanya berlaku setelah wipe).
+
+Cek sisa ruang:
+
+```bash
+adb shell df -h /data
+```
+
+Bebaskan ruang (cache app Google di emulator):
+
+```bash
+adb shell pm trim-caches 8G
+adb shell pm clear com.android.vending
+adb shell pm clear com.google.android.gms
+adb shell pm clear com.google.android.youtube
+adb shell pm clear com.android.chrome
+```
+
+Kalau `adb install -r` masih gagal, uninstall dulu lalu `npm run android` lagi:
+
+```bash
+adb uninstall com.dompetku.app
+```
+
+Wipe AVD supaya partisi 12G benar-benar terpakai (hapus semua app/data di emulator itu):
+
+```bash
+adb emu kill
+emulator -avd Pixel_8 -wipe-data
+```
+
 ---
 
 ## EAS Build Profiles (eas.json)

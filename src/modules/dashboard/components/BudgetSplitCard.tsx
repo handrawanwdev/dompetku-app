@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Card, Text } from "../../../components/common";
+import { Card, Text, FlashText } from "../../../components/common";
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from "../../../theme";
 import { formatCompact, formatCurrency } from "../../../utils/currency";
 import { KIND_META, SPEND_KINDS, isKeptKind, type SpendKind } from "../../../utils/budget";
@@ -64,7 +64,9 @@ export function BudgetSplitCard({ income, byKind }: Props) {
                   <MaterialIcons name={m.icon} size={ICON_SIZES.sm} color={m.color} />
                 </View>
                 <Text style={styles.label}>{m.label}</Text>
-                <Text style={[styles.amount, amount === 0 && styles.amountZero]}>{formatCurrency(amount)}</Text>
+                <FlashText watch={amount} id={k} style={[styles.amount, amount === 0 && styles.amountZero]}>
+                  {formatCurrency(amount)}
+                </FlashText>
               </View>
 
               {hasIncome && (

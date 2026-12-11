@@ -3,7 +3,7 @@ import { StyleSheet, Text as RNText, TouchableOpacity, View } from "react-native
 import { MaterialIcons } from "@expo/vector-icons";
 import { useQuery } from "@realm/react";
 import dayjs from "dayjs";
-import { Card, Text } from "../../../components/common";
+import { Card, Text, FlashText } from "../../../components/common";
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from "../../../theme";
 import { IncomeModel } from "../../../models/IncomeModel";
 import { ExpenseModel } from "../../../models/ExpenseModel";
@@ -239,7 +239,9 @@ export function CashflowCalendarCard() {
               {selected === todayStr ? "Hari ini" : dayjs(selected).format("dddd, D MMMM")}
             </Text>
             {selectedTotals && (
-              <Text
+              <FlashText
+                watch={selectedTotals.income - selectedTotals.expense}
+                id={selected}
                 style={[
                   styles.detailNet,
                   { color: selectedTotals.income - selectedTotals.expense < 0 ? COLORS.expense : COLORS.income },
@@ -247,7 +249,7 @@ export function CashflowCalendarCard() {
               >
                 {selectedTotals.income - selectedTotals.expense < 0 ? "- " : "+ "}
                 {formatCurrency(Math.abs(selectedTotals.income - selectedTotals.expense))}
-              </Text>
+              </FlashText>
             )}
           </View>
           {dayEntries.length === 0 ? (
@@ -268,10 +270,14 @@ export function CashflowCalendarCard() {
                   <Text style={styles.entryLabel} numberOfLines={1}>{e.label}</Text>
                   {e.note ? <Text style={styles.entryNote} numberOfLines={1}>{e.note}</Text> : null}
                 </View>
-                <Text style={[styles.entryAmount, { color: e.income ? COLORS.income : COLORS.expense }]}>
+                <FlashText
+                  watch={e.amount}
+                  id={e.key}
+                  style={[styles.entryAmount, { color: e.income ? COLORS.income : COLORS.expense }]}
+                >
                   {e.income ? "+ " : "- "}
                   {formatCurrency(e.amount)}
-                </Text>
+                </FlashText>
               </TouchableOpacity>
             ))
           )}

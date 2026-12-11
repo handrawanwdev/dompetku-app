@@ -6,9 +6,6 @@ import {
   StyleSheet,
   StatusBar,
   Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -17,17 +14,20 @@ import { useRealm, useObject } from '@realm/react';
 import Realm from 'realm';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS } from '../../../theme';
+import { KeyboardForm } from '../../../components/common/KeyboardForm';
 import { Button } from '../../../components/common/Button';
 import { BackButton } from '../../../components/common/BackButton';
 import { CurrencyInput } from '../../../components/common/CurrencyInput';
-import { InvestmentSuccessAnimation } from '../../../components/common/InvestmentSuccessAnimation';
+
 import { InvestmentModel } from '../../../models/InvestmentModel';
 import { formatCurrency } from '../../../utils/currency';
 import { parseCurrency } from '../../../utils/currency';
 import { formatDate, today } from '../../../utils/date';
-import { routeSaleProceeds } from '../../../services/AllocationService';
+import { linkedAssetAccountId, mainAccountId, routeSaleProceeds } from '../../../services/AllocationService';
+import { AccountPicker } from '../../finance/components/AccountPicker';
 
 import type { InvestmentStackParamList } from './InvestmentListScreen';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
 
 type Props = NativeStackScreenProps<InvestmentStackParamList, 'InvestmentSell'>;
 
@@ -37,7 +37,10 @@ export function InvestmentSellScreen({ navigation, route }: Props) {
   const investment = useObject(InvestmentModel, new Realm.BSON.ObjectId(id));
 
   const [sellPriceInput, setSellPriceInput] = useState('');
-  const [successAmount, setSuccessAmount] = useState<number | null>(null);
+  const [accountId, setAccountId] = useState(
+    () => linkedAssetAccountId(realm, `investment:${id}`) || mainAccountId(realm),
+  );
+
 
   if (!investment) {
     return (
@@ -58,16 +61,20 @@ export function InvestmentSellScreen({ navigation, route }: Props) {
       Alert.alert('Harga jual belum diisi', 'Isi harga yang kamu terima.');
       return;
     }
+    if (!accountId) {
+      Alert.alert('Kantong belum dipilih', 'Pilih kantong yang menerima hasil jual.');
+      return;
+    }
 
     const date = today();
     const name = investment.name;
     realm.write(() => {
-      routeSaleProceeds(realm, { amount: sellPrice, profit: sellProfit, assetName: name, date, ref: `investment:${investment._id.toHexString()}` });
+      routeSaleProceeds(realm, { amount: sellPrice, profit: sellProfit, assetName: name, date, accountId, ref: `investment:${investment._id.toHexString()}` });
       investment.sold = true;
       investment.sellPrice = sellPrice;
       investment.sellDate = date;
     });
-    setSuccessAmount(sellPrice);
+    afterDataCommit(() => navigation.goBack());
   };
 
   return (
@@ -82,8 +89,7 @@ export function InvestmentSellScreen({ navigation, route }: Props) {
         <View style={{ width: 40 }} />
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm scrollStyle={styles.scroll} contentContainerStyle={styles.content}>
           <View style={styles.assetBox}>
             <Text style={styles.assetLabel}>Aset</Text>
             <Text style={styles.assetName}>{investment.name}</Text>
@@ -105,18 +111,11 @@ export function InvestmentSellScreen({ navigation, route }: Props) {
             </View>
           )}
 
-          <Text style={styles.destHint}>Uang hasil jualnya langsung masuk ke saldo kamu.</Text>
+          <AccountPicker label="Masuk ke" value={accountId} onChange={setAccountId} />
+          <Text style={styles.destHint}>Wajib. Hasil jual masuk ke kantong ini.</Text>
 
           <Button title="Jual sekarang" onPress={confirmSell} fullWidth style={styles.saveBtn} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <InvestmentSuccessAnimation
-        visible={successAmount !== null}
-        amount={successAmount ?? 0}
-        kind="sell"
-        onFinish={() => navigation.goBack()}
-      />
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

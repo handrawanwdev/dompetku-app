@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, ScrollView, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS } from '../../../theme';
-import { Text, Input, DateInput, Button } from '../../../components/common';
+import { Text, Input, DateInput, Button, KeyboardForm } from '../../../components/common';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { useRootNavigation } from '../../../navigation/types';
 import {
@@ -64,8 +64,7 @@ export function ProfileEditScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm contentContainerStyle={styles.content}>
           <Text style={styles.title}>Ubah profil</Text>
           <Text style={styles.subtitle}>Semua isian opsional. Yang kosong tidak ditampilkan di profil.</Text>
 
@@ -176,8 +175,7 @@ export function ProfileEditScreen() {
           </Section>
 
           <Button title="Simpan" onPress={save} fullWidth style={styles.saveBtn} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

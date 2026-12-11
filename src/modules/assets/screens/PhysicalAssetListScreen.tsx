@@ -18,6 +18,7 @@ import { COLORS, FONTS, SPACING, RADIUS } from '../../../theme';
 import { Card } from '../../../components/common/Card';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { FAB } from '../../../components/common/FAB';
+import { FlashText } from '../../../components/common/FlashText';
 import { PhysicalAssetModel } from '../../../models/PhysicalAssetModel';
 import { formatCurrency, formatCompact } from '../../../utils/currency';
 import { calcDepreciation } from '../../../utils/finance';
@@ -78,9 +79,9 @@ export function PhysicalAssetListScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.totalLabel}>Nilai semua aset</Text>
-        <Text style={[styles.totalValue, { color: COLORS.asset }]}>
+        <FlashText watch={totalCurrentValue} style={[styles.totalValue, { color: COLORS.asset }]}>
           {formatCompact(totalCurrentValue)}
-        </Text>
+        </FlashText>
       </View>
 
       {/* Summary */}
@@ -92,7 +93,9 @@ export function PhysicalAssetListScreen() {
           </View>
           <View style={{ flex: 1, alignItems: 'flex-end' }}>
             <Text style={styles.summaryLabel}>Nilai sekarang</Text>
-            <Text style={[styles.summaryValue, { color: COLORS.asset }]}>{formatCurrency(totalCurrentValue)}</Text>
+            <FlashText watch={totalCurrentValue} style={[styles.summaryValue, { color: COLORS.asset }]}>
+              {formatCurrency(totalCurrentValue)}
+            </FlashText>
           </View>
         </View>
         <View style={styles.depRow}>
@@ -127,7 +130,9 @@ export function PhysicalAssetListScreen() {
                     <Text style={styles.assetCategory}>{CATEGORY_LABELS[item.category] ?? item.category}</Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={[styles.assetCurrentValue, { color: COLORS.asset }]}>{formatCurrency(currentValue)}</Text>
+                    <FlashText watch={currentValue} id={item._id.toHexString()} style={[styles.assetCurrentValue, { color: COLORS.asset }]}>
+                      {formatCurrency(currentValue)}
+                    </FlashText>
                     <Text style={styles.assetAge}>{ageYears} tahun</Text>
                   </View>
                 </View>

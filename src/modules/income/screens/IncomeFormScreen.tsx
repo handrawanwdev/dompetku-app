@@ -6,8 +6,6 @@ import {
   StyleSheet,
   StatusBar,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRealm, useQuery } from '@realm/react';
@@ -19,12 +17,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import Realm from 'realm';
 
 import { COLORS, FONTS, SPACING, RADIUS } from '../../../theme';
-import { Text, Button, Input, DateInput, CurrencyInput, BackButton, TransactionSuccessAnimation } from '../../../components/common';
+import { Text, Button, Input, DateInput, CurrencyInput, BackButton, KeyboardForm } from '../../../components/common';
 import { IncomeModel } from '../../../models/IncomeModel';
 import { today } from '../../../utils/date';
-import { mainAccountId } from '../../../services/AllocationService';
+import { mainAccountId, undoSaleFromIncome } from '../../../services/AllocationService';
 import { AccountPicker } from '../../finance/components/AccountPicker';
 import type { RootStackParamList } from '../../../navigation/types';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
+import { isAlive, isSaleIncomeRef } from '../../../utils/journal';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -69,7 +69,7 @@ export function IncomeFormScreen() {
   const allIncomes = useQuery(IncomeModel);
   const existingIncome = useMemo(() => {
     if (!id) return null;
-    return allIncomes.find((i) => i._id.toHexString() === id) ?? null;
+    return allIncomes.find((i) => isAlive(i) && i._id.toHexString() === id) ?? null;
   }, [allIncomes, id]);
 
   const {
@@ -91,27 +91,29 @@ export function IncomeFormScreen() {
 
   // Populate form when editing
   useEffect(() => {
-    if (existingIncome) {
-      setValue('amount', existingIncome.amount.toString());
-      setValue('category', existingIncome.category);
-      setValue('date', existingIncome.date);
-      setValue('note', existingIncome.note);
-      setValue('type', existingIncome.type === 'passive' ? 'passive' : 'active');
-    }
+    if (!isAlive(existingIncome)) return;
+    setValue('amount', existingIncome.amount.toString());
+    setValue('category', existingIncome.category);
+    setValue('date', existingIncome.date);
+    setValue('note', existingIncome.note);
+    setValue('type', existingIncome.type === 'passive' ? 'passive' : 'active');
   }, [existingIncome, setValue]);
 
   const [accountId, setAccountId] = useState(() => existingIncome?.accountId ?? mainAccountId(realm));
 
   const savingRef = useRef(false);
-  const [successAmount, setSuccessAmount] = useState<number | null>(null);
 
   const onSubmit = (data: FormValues) => {
     if (savingRef.current) return;
     const amount = parseFloat(data.amount.replace(/[^0-9.]/g, ''));
+    if (!accountId) {
+      Alert.alert('Kantong belum dipilih', 'Pilih kantong yang menerima uang masuk ini.');
+      return;
+    }
 
     savingRef.current = true;
     realm.write(() => {
-      if (isEdit && existingIncome) {
+      if (isEdit && isAlive(existingIncome)) {
         existingIncome.amount = amount;
         existingIncome.category = data.category;
         existingIncome.date = data.date;
@@ -142,29 +144,38 @@ export function IncomeFormScreen() {
       }
     });
 
-    if (isEdit) {
-      navigation.goBack();
-    } else {
-      setSuccessAmount(amount);
-    }
+    afterDataCommit(() => navigation.goBack());
   };
 
   const handleDelete = () => {
-    Alert.alert('Hapus uang masuk', 'Saldo kamu akan dihitung ulang tanpa catatan ini.', [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Hapus',
-        style: 'destructive',
-        onPress: () => {
-          if (existingIncome) {
-            realm.write(() => {
-              realm.delete(existingIncome);
-            });
-          }
-          navigation.goBack();
+    const sale = isAlive(existingIncome) && isSaleIncomeRef(existingIncome.ref);
+    Alert.alert(
+      sale ? 'Hapus hasil jual?' : 'Hapus uang masuk',
+      sale
+        ? 'Saldo berkurang. Investasi/aset kembali status belum dijual.'
+        : 'Saldo kamu akan dihitung ulang tanpa catatan ini.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: () => {
+            if (savingRef.current) return;
+            savingRef.current = true;
+            const row = existingIncome;
+            if (isAlive(row)) {
+              const ref = row.ref;
+              realm.write(() => {
+                if (!row.isValid()) return;
+                realm.delete(row);
+                if (isSaleIncomeRef(ref)) undoSaleFromIncome(realm, ref);
+              });
+            }
+            afterDataCommit(() => navigation.goBack());
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const selectedCategory = watch('category');
@@ -178,16 +189,7 @@ export function IncomeFormScreen() {
         <BackButton onPress={() => navigation.goBack()} />
       </View>
 
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardForm scrollStyle={styles.scroll} contentContainerStyle={styles.scrollContent}>
           {/* Amount */}
           <Controller
             control={control}
@@ -203,6 +205,7 @@ export function IncomeFormScreen() {
           />
 
           <AccountPicker label="Masuk ke" value={accountId} onChange={setAccountId} />
+          <Text style={styles.hint}>Wajib. Uang masuk tercatat di kantong ini.</Text>
 
           {/* Category Chips */}
           <View style={styles.fieldGroup}>
@@ -306,15 +309,7 @@ export function IncomeFormScreen() {
               style={styles.deleteBtn}
             />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <TransactionSuccessAnimation
-        visible={successAmount !== null}
-        amount={successAmount ?? 0}
-        kind="income"
-        onFinish={() => navigation.goBack()}
-      />
+      </KeyboardForm>
     </SafeAreaView>
   );
 }
@@ -400,6 +395,12 @@ const styles = StyleSheet.create({
   },
   typeLabelSelected: {
     color: COLORS.primary,
+  },
+  hint: {
+    fontSize: FONTS.xs,
+    color: COLORS.textMuted,
+    marginTop: -SPACING.sm,
+    marginBottom: SPACING.md,
   },
   errorText: {
     fontSize: FONTS.sm,

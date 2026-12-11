@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
-  ScrollView,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRealm, useQuery } from '@realm/react';
@@ -27,8 +24,7 @@ import {
   DateInput,
   CurrencyInput,
   BackButton,
-  TransactionSuccessAnimation,
-  SavingSuccessAnimation,
+  KeyboardForm,
 } from '../../../components/common';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { CategoryModel } from '../../../models/CategoryModel';
@@ -44,6 +40,8 @@ import { KIND_META, SPEND_KINDS, isSpendKind, isKeptKind, type SpendKind } from 
 import { formatCurrency } from '../../../utils/currency';
 import { today } from '../../../utils/date';
 import type { RootStackParamList } from '../../../navigation/types';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
+import { isAlive } from '../../../utils/journal';
 
 type NavProp = NativeStackNavigationProp<RootStackParamList, 'ExpenseForm'>;
 type RouteType = RouteProp<RootStackParamList, 'ExpenseForm'>;
@@ -82,7 +80,7 @@ export function ExpenseFormScreen() {
   const allExpenses = useQuery(ExpenseModel);
   const existing = useMemo(() => {
     if (!id) return null;
-    return allExpenses.find((e) => e._id.toHexString() === id) ?? null;
+    return allExpenses.find((e) => isAlive(e) && e._id.toHexString() === id) ?? null;
   }, [allExpenses, id]);
 
   const {
@@ -105,15 +103,14 @@ export function ExpenseFormScreen() {
   });
 
   useEffect(() => {
-    if (existing) {
-      setValue('amount', existing.amount.toString());
-      setValue('category', existing.category);
-      setValue('kind', isSpendKind(existing.kind) ? existing.kind : 'need');
-      setValue('fromSavings', existing.source === 'savings');
-      setValue('debtId', existing.debtId);
-      setValue('date', existing.date);
-      setValue('note', existing.note);
-    }
+    if (!isAlive(existing)) return;
+    setValue('amount', existing.amount.toString());
+    setValue('category', existing.category);
+    setValue('kind', isSpendKind(existing.kind) ? existing.kind : 'need');
+    setValue('fromSavings', existing.source === 'savings');
+    setValue('debtId', existing.debtId);
+    setValue('date', existing.date);
+    setValue('note', existing.note);
   }, [existing, setValue]);
 
   const expenseCategories = useQuery(CategoryModel, (c) => c.filtered('type == "expense"').sorted('createdAt'), []);
@@ -126,7 +123,7 @@ export function ExpenseFormScreen() {
       : SPEND_KINDS;
     const items = expenseCategories.map((c) => ({ name: c.name, emoji: c.emoji, kind: isSpendKind(c.kind) ? c.kind : 'need' as SpendKind }));
     // Kategori transaksi lama yang sudah tidak ada di daftar tetap bisa dipilih saat edit.
-    if (existing && !items.some((c) => c.name === existing.category)) {
+    if (isAlive(existing) && !items.some((c) => c.name === existing.category)) {
       items.push({ name: existing.category, emoji: '📌', kind: isSpendKind(existing.kind) ? existing.kind : 'need' });
     }
     return order.map((k) => ({ kind: k, items: items.filter((c) => c.kind === k) }));
@@ -178,7 +175,7 @@ export function ExpenseFormScreen() {
   const available = useMemo(() => {
     let spendable = balances.spendable;
     let savings = balances.savings;
-    if (existing) {
+    if (isAlive(existing)) {
       if (existing.source === 'cash') spendable += existing.amount;
       if (existing.source === 'savings') savings += existing.amount;
       else if (existing.kind === 'saving') savings -= existing.amount;
@@ -187,12 +184,12 @@ export function ExpenseFormScreen() {
   }, [balances.spendable, balances.savings, existing]);
 
   // Pembelian investasi/aset: nominal/kategori/tanggal dikelola dari halamannya.
-  const linkedRef = existing?.assetRef ?? '';
+  const linkedRef = isAlive(existing) ? existing.assetRef : '';
   // Goal: setoran (jenis Tabungan) atau pemakaian dana (bayar pakai tabungan).
   const goals = useGoals();
   const [goalId, setGoalId] = useState(() => existing?.goalId ?? initialGoalId ?? '');
   const initialGoalPocket = useMemo(
-    () => (existing ? '' : goals.find((g) => g.id === initialGoalId)?.goal.accountId ?? ''),
+    () => (existing ? '' : goals.find((g) => g.id === initialGoalId)?.accountId ?? ''),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -215,7 +212,7 @@ export function ExpenseFormScreen() {
   );
   const pickGoal = (gid: string) => {
     setGoalId(gid);
-    const pocket = goals.find((g) => g.id === gid)?.goal.accountId;
+    const pocket = goals.find((g) => g.id === gid)?.accountId;
     if (!pocket) return;
     if (kind === 'saving') {
       if (pocket !== accountId) setToAccountId(pocket);
@@ -228,7 +225,7 @@ export function ExpenseFormScreen() {
       <View style={styles.goalPicker}>
         <Text style={styles.debtLabel}>{label}</Text>
         <View style={styles.chipWrap}>
-          {[{ id: '', label: 'Tidak untuk goal' }, ...goalOptions.map((g) => ({ id: g.id, label: g.goal.name }))].map((o) => {
+          {[{ id: '', label: 'Tidak untuk goal' }, ...goalOptions.map((g) => ({ id: g.id, label: g.name }))].map((o) => {
             const active = goalId === o.id;
             return (
               <TouchableOpacity
@@ -250,7 +247,7 @@ export function ExpenseFormScreen() {
           return (
             <Text style={styles.debtHint}>
               {kind === 'saving'
-                ? `Terkumpul ${formatCurrency(Math.max(g.saved, 0))} dari ${formatCurrency(g.goal.target)}.`
+                ? `Terkumpul ${formatCurrency(Math.max(g.saved, 0))} dari ${formatCurrency(g.target)}.`
                 : `Dana goal ${formatCurrency(Math.max(g.saved, 0))} akan berkurang.`}
             </Text>
           );
@@ -268,7 +265,6 @@ export function ExpenseFormScreen() {
   };
 
   const savingRef = useRef(false);
-  const [success, setSuccess] = useState<{ amount: number; kind: SpendKind } | null>(null);
   const reachedRef = useRef('');
 
   const finish = () => {
@@ -277,13 +273,17 @@ export function ExpenseFormScreen() {
       Alert.alert('Goal tercapai', `Target "${reached}" sudah terkumpul.`);
       reachedRef.current = '';
     }
-    navigation.goBack();
+    afterDataCommit(() => navigation.goBack());
   };
 
   const onSubmit = (data: FormValues) => {
     if (savingRef.current) return;
     const amount = parseFloat(data.amount.replace(/[^0-9.]/g, ''));
     const useSavings = data.fromSavings && data.kind !== 'saving';
+    if (!accountId) {
+      Alert.alert('Kantong belum dipilih', 'Pilih kantong yang membayar transaksi ini.');
+      return;
+    }
 
     if (useSavings && amount > available.savings) {
       Alert.alert('Tabungan tidak cukup', `Tabungan kamu ${formatCurrency(available.savings)}.`);
@@ -299,10 +299,10 @@ export function ExpenseFormScreen() {
     const linkedDebt = data.kind === 'obligation' ? data.debtId : '';
     const savedTo = data.kind === 'saving' && toAccountId !== accountId ? toAccountId : '';
     const linkedGoal = data.kind === 'saving' || useSavings ? goalId : '';
-    const prevGoal = existing?.goalId ?? '';
+    const prevGoal = isAlive(existing) ? existing.goalId : '';
 
     if (useSavings && linkedGoal) {
-      const left = goalAvailable(realm, linkedGoal, existing?._id.toHexString());
+      const left = goalAvailable(realm, linkedGoal, isAlive(existing) ? existing._id.toHexString() : undefined);
       if (amount > left) {
         Alert.alert('Dana goal tidak cukup', `Dana goal ini ${formatCurrency(Math.max(left, 0))}.`);
         return;
@@ -311,7 +311,7 @@ export function ExpenseFormScreen() {
 
     savingRef.current = true;
     realm.write(() => {
-      if (isEdit && existing) {
+      if (isEdit && isAlive(existing)) {
         existing.amount = amount;
         existing.kind = data.kind;
         existing.category = category;
@@ -343,15 +343,11 @@ export function ExpenseFormScreen() {
       if (!isEdit && billId && billPeriod) markReminderDone(realm, billId, billPeriod);
       if (prevGoal && prevGoal !== linkedGoal) syncGoalStatus(realm, prevGoal);
       if (syncGoalStatus(realm, linkedGoal)) {
-        reachedRef.current = goals.find((g) => g.id === linkedGoal)?.goal.name ?? '';
+        reachedRef.current = goals.find((g) => g.id === linkedGoal)?.name ?? '';
       }
     });
 
-    if (isEdit) {
-      finish();
-    } else {
-      setSuccess({ amount, kind: data.kind });
-    }
+    finish();
   };
 
   const handleDelete = () => {
@@ -361,14 +357,17 @@ export function ExpenseFormScreen() {
         text: 'Hapus',
         style: 'destructive',
         onPress: () => {
-          if (existing) {
-            const gid = existing.goalId;
+          if (savingRef.current) return;
+          savingRef.current = true;
+          const row = existing;
+          if (isAlive(row)) {
+            const gid = row.goalId;
             realm.write(() => {
-              realm.delete(existing);
+              if (row.isValid()) realm.delete(row);
               syncGoalStatus(realm, gid);
             });
           }
-          navigation.goBack();
+          afterDataCommit(() => navigation.goBack());
         },
       },
     ]);
@@ -382,13 +381,7 @@ export function ExpenseFormScreen() {
         <BackButton onPress={() => navigation.goBack()} />
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
+      <KeyboardForm scrollStyle={styles.scroll} contentContainerStyle={styles.scrollContent}>
           {linkedRef ? (
             <View style={styles.linkedCard}>
               <View style={styles.linkedHead}>
@@ -579,21 +572,7 @@ export function ExpenseFormScreen() {
               textStyle={{ color: COLORS.danger }}
             />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <TransactionSuccessAnimation
-        visible={success !== null && !isKeptKind(success.kind)}
-        amount={success?.amount ?? 0}
-        kind="expense"
-        onFinish={finish}
-      />
-      <SavingSuccessAnimation
-        visible={success !== null && isKeptKind(success.kind)}
-        amount={success?.amount ?? 0}
-        type="deposit"
-        onFinish={finish}
-      />
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

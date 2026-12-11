@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Text } from "../../../components/common";
+import { Text, FlashText } from "../../../components/common";
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SHADOWS, SPACING } from "../../../theme";
 import { formatCompact, formatCurrency } from "../../../utils/currency";
 import type { DashboardData } from "../hooks/useDashboardData";
@@ -38,9 +38,9 @@ export function NetWorthCard({ summary }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.label}>Kekayaan bersih</Text>
-      <Text style={styles.amount} numberOfLines={1}>
+      <FlashText watch={summary.netWorth} style={styles.amount} numberOfLines={1}>
         {formatCurrency(summary.netWorth)}
-      </Text>
+      </FlashText>
       {summary.totalDebt > 0 ? (
         <Text style={styles.breakdown} numberOfLines={1}>
           Harta {formatCompact(gross)}  −  utang {formatCompact(summary.totalDebt)}
@@ -53,13 +53,10 @@ export function NetWorthCard({ summary }: Props) {
             <MaterialIcons name="south-west" size={ICON_SIZES.xs} color={COLORS.heroMuted} />
             <Text style={styles.pillLabel}>Uang masuk</Text>
           </View>
-          <Text style={styles.pillValue}>{formatCompact(summary.monthlyIncome)}</Text>
+          <FlashText watch={summary.monthlyIncome} style={styles.pillValue}>
+            {formatCompact(summary.monthlyIncome)}
+          </FlashText>
           <Trend value={summary.incomeTrend} goodWhenUp />
-          {summary.openingBalance > 0 && (
-            <Text style={styles.pillNote} numberOfLines={1}>
-              + saldo awal {formatCompact(summary.openingBalance)}
-            </Text>
-          )}
           {summary.loanIn > 0 && (
             <Text style={styles.pillNote} numberOfLines={1}>
               + pinjaman {formatCompact(summary.loanIn)}
@@ -71,7 +68,9 @@ export function NetWorthCard({ summary }: Props) {
             <MaterialIcons name="north-east" size={ICON_SIZES.xs} color={COLORS.heroMuted} />
             <Text style={styles.pillLabel}>Uang keluar</Text>
           </View>
-          <Text style={styles.pillValue}>{formatCompact(summary.monthlyExpense)}</Text>
+          <FlashText watch={summary.monthlyExpense} style={styles.pillValue}>
+            {formatCompact(summary.monthlyExpense)}
+          </FlashText>
           <Trend value={summary.expenseTrend} goodWhenUp={false} />
         </View>
       </View>

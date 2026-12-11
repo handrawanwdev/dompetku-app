@@ -1,21 +1,25 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useQuery } from '@realm/react';
+import { useQuery, useRealm } from '@realm/react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useNavigation } from '@react-navigation/native';
 
-import { COLORS, FONTS, SPACING, RADIUS } from '../../../theme';
+import { COLORS, FONTS, SPACING } from '../../../theme';
 import { Card } from '../../../components/common/Card';
 import { ProgressBar } from '../../../components/common/ProgressBar';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { FAB } from '../../../components/common/FAB';
 import { BackButton } from '../../../components/common/BackButton';
+import { FlashText } from '../../../components/common/FlashText';
 import { PassiveIncomeModel } from '../../../models/PassiveIncomeModel';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { formatCurrency, formatCompact } from '../../../utils/currency';
 import { startOfMonth, endOfMonth } from '../../../utils/date';
-import { PASSIVE_INCOME_CATEGORIES, toMonthlyAmount, getPassiveIncomeStatus } from '../../../utils/finance';
+import { PASSIVE_INCOME_CATEGORIES, toMonthlyAmount, getPassiveIncomeStatus, frequencyLabel } from '../../../utils/finance';
+import { runPassiveIncomeSchedule } from '../../../services/PassiveIncomeScheduler';
+import { useAccounts } from '../../finance/useAccounts';
+import { accountLabel } from '../../../services/AccountService';
 
 export type PassiveIncomeStackParamList = {
   PassiveIncomeList: undefined;
@@ -28,11 +32,18 @@ function categoryMeta(value: string) {
 
 export function PassiveIncomeListScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<PassiveIncomeStackParamList>>();
-  const entries = useQuery(PassiveIncomeModel);
+  const realm = useRealm();
+  const entries = useQuery(PassiveIncomeModel).filtered('recurring == true');
+  const { byId } = useAccounts();
   const monthStart = startOfMonth();
   const monthEnd = endOfMonth();
   const expenses = useQuery(ExpenseModel).filtered('date >= $0 AND date <= $1', monthStart, monthEnd);
   const monthlyExpense = expenses.reduce((s, e) => s + e.amount, 0);
+
+  useEffect(() => {
+    realm.write(() => runPassiveIncomeSchedule(realm));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [realm]);
 
   const status = getPassiveIncomeStatus(
     entries.map((e) => ({ amount: e.amount, frequency: e.frequency })),
@@ -69,6 +80,8 @@ export function PassiveIncomeListScreen() {
         renderItem={({ item }) => {
           const meta = categoryMeta(item.category);
           const monthly = toMonthlyAmount(item.amount, item.frequency);
+          const pocket = item.accountId ? byId(item.accountId) : undefined;
+          const freq = frequencyLabel(item.frequency);
           return (
             <TouchableOpacity onPress={() => navigation.navigate('PassiveIncomeForm', { id: item._id.toHexString() })} activeOpacity={0.7}>
               <Card style={styles.itemCard} padding={SPACING.lg}>
@@ -76,10 +89,14 @@ export function PassiveIncomeListScreen() {
                   <Text style={styles.itemEmoji}>{meta.emoji}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.itemName}>{meta.label}</Text>
-                    <Text style={styles.itemFreq}>{item.frequency === 'yearly' ? 'Tahunan' : 'Bulanan'}</Text>
+                    <Text style={[styles.itemFreq, !pocket && styles.itemWarn]}>
+                      {pocket ? `${freq} · ${accountLabel(pocket.account)}` : `${freq} · Pilih kantong`}
+                    </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.itemAmount}>{formatCurrency(item.amount)}</Text>
+                    <FlashText watch={item.amount} id={item._id.toHexString()} style={styles.itemAmount}>
+                      {formatCurrency(item.amount)}
+                    </FlashText>
                     <Text style={styles.itemMonthly}>≈ {formatCompact(monthly)}/bln</Text>
                   </View>
                 </View>
@@ -118,6 +135,7 @@ const styles = StyleSheet.create({
   itemEmoji: { fontSize: 28 },
   itemName: { fontSize: FONTS.md, fontWeight: '700', color: COLORS.text },
   itemFreq: { fontSize: FONTS.xs, color: COLORS.textMuted, marginTop: 2 },
+  itemWarn: { color: COLORS.warning },
   itemAmount: { fontSize: FONTS.sm, fontWeight: '700', color: COLORS.text },
   itemMonthly: { fontSize: FONTS.xs, color: COLORS.textMuted, marginTop: 2 },
 });

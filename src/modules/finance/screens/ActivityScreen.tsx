@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SHADOWS, SPACING } from '../../../theme';
-import { Text, BackButton } from '../../../components/common';
+import { Text, BackButton, FlashText } from '../../../components/common';
 import { IncomeModel } from '../../../models/IncomeModel';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { TransferModel } from '../../../models/TransferModel';
@@ -29,6 +29,8 @@ interface Row {
   meta: string;
   /** Perubahan saldo total. 0 = uang cuma pindah (kantong / disisihkan ke tabungan). */
   delta: number;
+  /** false = koreksi/pindah, tidak masuk rekap uang masuk/keluar. */
+  counted: boolean;
   amount: number;
   icon: keyof typeof MaterialIcons.glyphMap;
   color: string;
@@ -217,6 +219,7 @@ export function ActivityScreen({ navigation }: Props) {
         label: i.category,
         meta: [name(i.accountId), formatDate(i.date), i.note].filter(Boolean).join(' · '),
         delta: i.allocationCash,
+        counted: !i.isInternal,
         amount: i.allocationCash,
         icon: i.isInternal ? 'tune' : 'south-west',
         color: i.isInternal ? COLORS.textSecondary : COLORS.income,
@@ -237,6 +240,7 @@ export function ActivityScreen({ navigation }: Props) {
         label: e.category,
         meta: [e.isInternal ? '' : m.label, where, formatDate(e.date), e.note].filter(Boolean).join(' · '),
         delta: expenseDelta(e),
+        counted: !e.isInternal,
         amount: e.amount,
         icon: e.isInternal ? 'tune' : m.icon,
         color: e.isInternal ? COLORS.textSecondary : m.color,
@@ -265,6 +269,7 @@ export function ActivityScreen({ navigation }: Props) {
         label,
         meta: [between ? kindLabel : 'Rapikan kantong', formatDate(t.date), between ? t.note : ''].filter(Boolean).join(' · '),
         delta: 0,
+        counted: false,
         amount: t.amount,
         icon: between ? 'swap-horiz' : 'tune',
         color: between ? COLORS.primary : COLORS.textSecondary,
@@ -285,8 +290,10 @@ export function ActivityScreen({ navigation }: Props) {
       if (range && (r.date < range[0] || r.date > range[1])) return false;
       if (account !== 'all' && !r.accounts.includes(account)) return false;
       if (type !== 'all') {
-        // Pindah = saldo total tetap (pindah kantong / disisihkan ke tabungan).
-        const t = r.delta > 0 ? 'in' : r.delta < 0 ? 'out' : 'move';
+        // Pindah = saldo total tetap. Koreksi/saldo awal (counted=false, delta≠0) cuma di Semua.
+        const t = !r.counted
+          ? r.delta === 0 ? 'move' : 'all'
+          : r.delta > 0 ? 'in' : r.delta < 0 ? 'out' : 'move';
         if (t !== type) return false;
       }
       if (q && !r.search.toLowerCase().includes(q)) return false;
@@ -298,6 +305,7 @@ export function ActivityScreen({ navigation }: Props) {
     let inSum = 0;
     let outSum = 0;
     for (const r of filtered) {
+      if (!r.counted) continue;
       if (r.delta > 0) inSum += r.delta;
       else outSum -= r.delta;
     }
@@ -327,14 +335,18 @@ export function ActivityScreen({ navigation }: Props) {
       <View style={[styles.itemIcon, { backgroundColor: item.color + '1A' }]}>
         <MaterialIcons name={item.icon} size={ICON_SIZES.md} color={item.color} />
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.itemLabel} numberOfLines={1}>{item.label}</Text>
         <Text style={styles.itemMeta} numberOfLines={2}>{item.meta}</Text>
       </View>
-      <Text style={[styles.itemAmount, { color: item.delta > 0 ? COLORS.income : item.delta < 0 ? COLORS.text : COLORS.textMuted }]}>
+      <FlashText
+        watch={item.amount}
+        id={item.key}
+        style={[styles.itemAmount, { color: item.delta > 0 ? COLORS.income : item.delta < 0 ? COLORS.text : COLORS.textMuted }]}
+      >
         {item.delta > 0 ? '+ ' : item.delta < 0 ? '- ' : ''}
         {formatCurrency(item.amount)}
-      </Text>
+      </FlashText>
     </TouchableOpacity>
   );
 
@@ -404,11 +416,15 @@ export function ActivityScreen({ navigation }: Props) {
           <View style={styles.resultBar}>
             <View style={{ flex: 1 }}>
               <Text style={styles.resultCount}>{filtered.length} aktivitas</Text>
-              <Text style={styles.resultSums}>
-                <Text style={{ color: COLORS.income }}>+ {formatCurrency(totals.inSum)}</Text>
-                {'  ·  '}
-                <Text style={{ color: COLORS.expense }}>- {formatCurrency(totals.outSum)}</Text>
-              </Text>
+              <View style={styles.resultSums}>
+                <FlashText watch={totals.inSum} style={{ fontSize: FONTS.xs, fontWeight: '600', color: COLORS.income }}>
+                  + {formatCurrency(totals.inSum)}
+                </FlashText>
+                <Text style={{ fontSize: FONTS.xs, color: COLORS.textMuted }}>  ·  </Text>
+                <FlashText watch={totals.outSum} style={{ fontSize: FONTS.xs, fontWeight: '600', color: COLORS.expense }}>
+                  - {formatCurrency(totals.outSum)}
+                </FlashText>
+              </View>
             </View>
             <TouchableOpacity onPress={reset} hitSlop={8} style={styles.resetBtn}>
               <MaterialIcons name="restart-alt" size={ICON_SIZES.sm} color={COLORS.primary} />
@@ -523,7 +539,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   resultCount: { fontSize: FONTS.sm, fontWeight: '700', color: COLORS.text },
-  resultSums: { fontSize: FONTS.xs, fontWeight: '600', color: COLORS.textMuted, marginTop: 1 },
+  resultSums: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
   resetBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   resetText: { fontSize: FONTS.sm, fontWeight: '600', color: COLORS.primary },
   emptyBox: { alignItems: 'center', gap: SPACING.sm, marginTop: SPACING.xxl },
@@ -570,6 +586,6 @@ const styles = StyleSheet.create({
   itemIcon: { width: 36, height: 36, borderRadius: RADIUS.round, alignItems: 'center', justifyContent: 'center' },
   itemLabel: { fontSize: FONTS.md, fontWeight: '600', color: COLORS.text },
   itemMeta: { fontSize: FONTS.xs, color: COLORS.textSecondary, marginTop: 2 },
-  itemAmount: { fontSize: FONTS.md, fontWeight: '700' },
+  itemAmount: { flexShrink: 0, fontSize: FONTS.md, fontWeight: '700', fontVariant: ['tabular-nums'] },
   empty: { fontSize: FONTS.sm, color: COLORS.textSecondary, textAlign: 'center', marginTop: SPACING.xl },
 });

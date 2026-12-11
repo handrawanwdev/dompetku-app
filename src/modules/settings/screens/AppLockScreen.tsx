@@ -107,7 +107,15 @@ export function AppLockScreen() {
                   label={`Pakai ${device.label}`}
                   sub="Lebih cepat, PIN tetap jadi cadangan"
                   onPress={() => toggleBio(!bio)}
-                  right={<Switch value={bio} onValueChange={toggleBio} trackColor={{ true: COLORS.primary }} />}
+                  right={
+                    <Switch
+                      value={bio}
+                      onValueChange={toggleBio}
+                      trackColor={{ false: COLORS.border, true: COLORS.primarySoft }}
+                      thumbColor={bio ? COLORS.primary : COLORS.surface}
+                      ios_backgroundColor={COLORS.border}
+                    />
+                  }
                 />
               ) : (
                 <Row icon="fingerprint" label="Sidik jari/wajah" sub="Belum diatur di HP ini. Atur dulu di Pengaturan HP." />

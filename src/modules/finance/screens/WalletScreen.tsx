@@ -1,12 +1,12 @@
-import React from 'react';
-import { View, ScrollView, StyleSheet, StatusBar, TouchableOpacity, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { View, ScrollView, StyleSheet, StatusBar, TouchableOpacity, Alert, Modal, Pressable } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRealm } from '@realm/react';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS, SHADOWS } from '../../../theme';
-import { Text, Button } from '../../../components/common';
-import { accountTypeMeta, addAdjustment } from '../../../services/AccountService';
+import { Text, Button, CurrencyInput, KeyboardShift, FlashText } from '../../../components/common';
+import { accountLabel, accountTypeMeta, addAdjustment, allocateUnassigned } from '../../../services/AccountService';
 import { formatCurrency } from '../../../utils/currency';
 import { useRootNavigation } from '../../../navigation/types';
 import { useAccounts } from '../useAccounts';
@@ -15,7 +15,10 @@ import { useAccounts } from '../useAccounts';
 export function WalletScreen() {
   const nav = useRootNavigation();
   const realm = useRealm();
+  const insets = useSafeAreaInsets();
   const { list, totals, unassigned } = useAccounts();
+  const [allocOpen, setAllocOpen] = useState(false);
+  const [spent, setSpent] = useState('');
   const hasAccounts = list.length > 0;
   const showUnassigned = hasAccounts && Math.abs(unassigned) >= 1;
 
@@ -46,7 +49,7 @@ export function WalletScreen() {
         <View style={[styles.icon, { backgroundColor: m.color + '1A' }]}>
           <MaterialIcons name={m.icon} size={ICON_SIZES.md} color={m.color} />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>{a.account.name}</Text>
             {a.account.isMain && (
@@ -59,22 +62,43 @@ export function WalletScreen() {
             {a.account.subName || m.label}
           </Text>
         </View>
-        <Text style={[styles.amount, a.balance < 0 && { color: COLORS.dangerText }]}>{formatCurrency(a.balance)}</Text>
+        <FlashText watch={a.balance} id={a.id} style={[styles.amount, a.balance < 0 && { color: COLORS.dangerText }]}>
+          {formatCurrency(a.balance)}
+        </FlashText>
         <MaterialIcons name="chevron-right" size={ICON_SIZES.md} color={COLORS.textMuted} />
       </TouchableOpacity>
     );
   };
 
+  const closeAlloc = () => {
+    setAllocOpen(false);
+    setSpent('');
+  };
+
+  const putInPocket = (id: string) => {
+    realm.write(() => allocateUnassigned(realm, id));
+    closeAlloc();
+  };
+
+  const writeOffUnassigned = () => {
+    const max = Math.max(0, Math.round(unassigned));
+    const n = parseInt(spent || '0', 10) || 0;
+    if (n < 1) {
+      Alert.alert('Nominal belum diisi', 'Isi berapa yang sudah terpakai.');
+      return;
+    }
+    if (n > max) {
+      Alert.alert('Kelebihan', `Selisih yang belum masuk kantong cuma ${formatCurrency(max)}.`);
+      return;
+    }
+    realm.write(() => addAdjustment(realm, '', -n));
+    closeAlloc();
+  };
+
   const fixUnassigned = () => {
     if (unassigned > 0) {
-      Alert.alert(
-        'Belum masuk kantong',
-        `Ada ${formatCurrency(unassigned)} yang tercatat tapi belum jelas di kantong mana.\n\nKalau uangnya ada, buka kantongnya lalu Samakan saldo. Kalau sudah terpakai tanpa dicatat, hapus selisihnya.`,
-        [
-          { text: 'Nanti', style: 'cancel' },
-          { text: 'Sudah terpakai', style: 'destructive', onPress: () => realm.write(() => addAdjustment(realm, '', -unassigned)) },
-        ],
-      );
+      setSpent('');
+      setAllocOpen(true);
     } else {
       Alert.alert(
         'Selisih saldo',
@@ -107,9 +131,9 @@ export function WalletScreen() {
 
         <View style={styles.hero}>
           <Text style={styles.heroLabel}>Saldo total</Text>
-          <Text style={styles.heroAmount} numberOfLines={1}>
+          <FlashText watch={totals.total} style={styles.heroAmount} numberOfLines={1}>
             {formatCurrency(totals.total)}
-          </Text>
+          </FlashText>
           {hasAccounts && (
             <>
               {/* Porsi sehari-hari vs tabungan, sama dengan total grup di bawah */}
@@ -138,7 +162,9 @@ export function WalletScreen() {
                 <View style={styles.sectionHead}>
                   <MaterialIcons name={g.icon} size={ICON_SIZES.sm} color={g.color} />
                   <Text style={styles.section}>{g.title}</Text>
-                  <Text style={styles.sectionTotal}>{formatCurrency(g.total)}</Text>
+                  <FlashText watch={g.total} id={g.key} style={styles.sectionTotal}>
+                    {formatCurrency(g.total)}
+                  </FlashText>
                 </View>
                 <View style={styles.list}>
                   {g.items.map((a, i) => renderPocket(a, i))}
@@ -147,11 +173,13 @@ export function WalletScreen() {
                       <View style={[styles.icon, { backgroundColor: COLORS.warningBg }]}>
                         <MaterialIcons name="help-outline" size={ICON_SIZES.md} color={COLORS.warningText} />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.name}>{unassigned > 0 ? 'Belum masuk kantong' : 'Selisih saldo'}</Text>
-                        <Text style={styles.meta}>Ketuk untuk merapikan</Text>
+                        <Text style={styles.meta}>{unassigned > 0 ? 'Ketuk, pilih kantong' : 'Ketuk untuk merapikan'}</Text>
                       </View>
-                      <Text style={[styles.amount, { color: COLORS.warningText }]}>{formatCurrency(unassigned)}</Text>
+                      <FlashText watch={unassigned} id="unassigned" style={[styles.amount, { color: COLORS.warningText }]}>
+                        {formatCurrency(unassigned)}
+                      </FlashText>
                     </TouchableOpacity>
                   )}
                   {showMarked && (
@@ -159,16 +187,16 @@ export function WalletScreen() {
                       <View style={[styles.icon, { backgroundColor: COLORS.saving + '1A' }]}>
                         <MaterialIcons name="bookmark-border" size={ICON_SIZES.md} color={COLORS.saving} />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.name}>{g.key === 'daily' ? 'Sudah disisihkan' : 'Disisihkan di kantong harian'}</Text>
                         <Text style={styles.meta}>
                           {g.key === 'daily' ? 'Dihitung sebagai tabungan, bukan bisa dipakai' : 'Uangnya masih di kantong sehari-hari'}
                         </Text>
                       </View>
-                      <Text style={[styles.amount, { color: COLORS.textMuted }]}>
+                      <FlashText watch={marked} id={`marked-${g.key}`} style={[styles.amount, { color: COLORS.textMuted }]}>
                         {g.key === 'daily' ? '−' : ''}
                         {formatCurrency(marked)}
-                      </Text>
+                      </FlashText>
                     </View>
                   )}
                   {g.key === 'savings' && g.items.length === 0 && (
@@ -176,7 +204,7 @@ export function WalletScreen() {
                       <View style={[styles.icon, { backgroundColor: COLORS.saving + '1A' }]}>
                         <MaterialIcons name="add" size={ICON_SIZES.md} color={COLORS.saving} />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.name}>Tambah kantong tabungan</Text>
                         <Text style={styles.meta}>Contoh Blu atau Jago, tempat menyimpan uang yang disisihkan</Text>
                       </View>
@@ -196,12 +224,69 @@ export function WalletScreen() {
             <MaterialIcons name="account-balance-wallet" size={40} color={COLORS.primary} />
             <Text style={styles.emptyTitle}>Uangmu ada di mana saja?</Text>
             <Text style={styles.emptyText}>
-              Tambahkan rekening dan e-wallet kamu, misal BCA, Blu, GoPay, atau tunai. Isi saldonya sekali, selanjutnya ikut berubah tiap kamu mencatat uang masuk & keluar.
+              Tambahkan rekening dan e-wallet kamu, misal BCA, Blu, GoPay, atau tunai. Saldo kantong mulai dari 0, lalu bertambah dari uang masuk dan berkurang dari uang keluar.
             </Text>
             <Button title="Tambah kantong pertama" onPress={() => nav.navigate('AccountForm', {})} fullWidth style={{ marginTop: SPACING.lg }} />
           </View>
         )}
       </ScrollView>
+
+      <Modal visible={allocOpen} transparent animationType="slide" onRequestClose={closeAlloc} statusBarTranslucent>
+        <KeyboardShift style={styles.sheetAvoid}>
+        <Pressable style={styles.overlay} onPress={closeAlloc} accessibilityLabel="Tutup" />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + SPACING.lg }]} pointerEvents="auto">
+          <View style={styles.sheetHandle} />
+          <Text style={styles.sheetTitle}>Masukkan ke kantong</Text>
+          <Text style={styles.sheetSub}>
+            {formatCurrency(unassigned)} tercatat tapi belum ada di kantong. Pilih tempatnya. Saldo total tidak berubah.
+          </Text>
+          <ScrollView style={styles.sheetList} bounces={false} keyboardShouldPersistTaps="handled">
+            {list.map((a) => {
+              const m = accountTypeMeta(a.account.type);
+              return (
+                <TouchableOpacity
+                  key={a.id}
+                  style={styles.option}
+                  onPress={() => putInPocket(a.id)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.optionIcon, { backgroundColor: (a.account.isSavings ? COLORS.saving : m.color) + '1A' }]}>
+                    <MaterialIcons name={a.account.isSavings ? 'lock' : m.icon} size={ICON_SIZES.md} color={a.account.isSavings ? COLORS.saving : m.color} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionLabel}>{accountLabel(a.account)}</Text>
+                    <Text style={styles.optionSub}>Saldo {formatCurrency(a.balance)}</Text>
+                  </View>
+                  <MaterialIcons name="chevron-right" size={ICON_SIZES.md} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          <View style={styles.spentBox}>
+            <View style={styles.spentHead}>
+              <Text style={styles.spentLabel}>Sudah terpakai</Text>
+              <TouchableOpacity onPress={() => setSpent(String(Math.max(0, Math.round(unassigned))))} hitSlop={8} activeOpacity={0.7}>
+                <Text style={styles.spentAll}>Isi semua</Text>
+              </TouchableOpacity>
+            </View>
+            <CurrencyInput value={spent} onChangeText={setSpent} placeholder="0" />
+            <Text style={styles.spentHint}>
+              {(() => {
+                const max = Math.max(0, Math.round(unassigned));
+                const n = parseInt(spent || '0', 10) || 0;
+                const left = Math.max(0, max - n);
+                if (n < 1) return `Maksimal ${formatCurrency(max)}. Sisa tetap belum masuk kantong.`;
+                if (n > max) return `Kelebihan. Selisih cuma ${formatCurrency(max)}.`;
+                return left >= 1
+                  ? `Hapus ${formatCurrency(n)} dari saldo total. Sisa ${formatCurrency(left)} tetap belum masuk kantong.`
+                  : `Hapus ${formatCurrency(n)} dari saldo total. Selisihnya habis.`;
+              })()}
+            </Text>
+            <Button title="Hapus yang sudah terpakai" onPress={writeOffUnassigned} variant="danger" fullWidth />
+          </View>
+        </View>
+        </KeyboardShift>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -213,7 +298,9 @@ function Legend({ color, label, value }: { color: string; label: string; value: 
         <View style={[styles.legendDot, { backgroundColor: color }]} />
         <Text style={styles.legendLabel}>{label}</Text>
       </View>
-      <Text style={styles.legendValue} numberOfLines={1}>{formatCurrency(value)}</Text>
+      <FlashText watch={value} id={label} style={styles.legendValue} numberOfLines={1}>
+        {formatCurrency(value)}
+      </FlashText>
     </View>
   );
 }
@@ -282,7 +369,7 @@ const styles = StyleSheet.create({
   actionLabel: { fontSize: FONTS.sm, fontWeight: '700', color: COLORS.heroText },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, marginTop: SPACING.xl, marginBottom: SPACING.sm },
   section: { flex: 1, fontSize: FONTS.lg, fontWeight: '700', color: COLORS.text },
-  sectionTotal: { fontSize: FONTS.md, fontWeight: '700', color: COLORS.textSecondary },
+  sectionTotal: { flexShrink: 0, fontSize: FONTS.md, fontWeight: '700', color: COLORS.textSecondary, fontVariant: ['tabular-nums'] },
   list: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS.lg,
@@ -299,7 +386,7 @@ const styles = StyleSheet.create({
   badge: { backgroundColor: COLORS.primarySoft, borderRadius: RADIUS.round, paddingHorizontal: 6, paddingVertical: 1 },
   badgeText: { fontSize: FONTS.xs, fontWeight: '700', color: COLORS.primary },
   meta: { fontSize: FONTS.sm, color: COLORS.textSecondary, marginTop: 2 },
-  amount: { fontSize: FONTS.md, fontWeight: '700', color: COLORS.text },
+  amount: { flexShrink: 0, fontSize: FONTS.md, fontWeight: '700', color: COLORS.text, fontVariant: ['tabular-nums'] },
   footnote: { fontSize: FONTS.xs, color: COLORS.textMuted, marginTop: SPACING.md, lineHeight: 18 },
   empty: {
     alignItems: 'center',
@@ -312,4 +399,40 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: FONTS.lg, fontWeight: '700', color: COLORS.text, marginTop: SPACING.md },
   emptyText: { fontSize: FONTS.sm, color: COLORS.textSecondary, textAlign: 'center', marginTop: SPACING.sm, lineHeight: 20 },
+  overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: COLORS.overlay, zIndex: 0 },
+  sheetAvoid: { flex: 1 },
+  sheet: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    paddingHorizontal: SPACING.lg,
+    paddingTop: SPACING.sm,
+    zIndex: 2,
+    elevation: 16,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 4,
+    borderRadius: RADIUS.round,
+    backgroundColor: COLORS.border,
+    marginBottom: SPACING.md,
+  },
+  sheetTitle: { fontSize: FONTS.lg, fontWeight: '700', color: COLORS.text },
+  sheetSub: { fontSize: FONTS.sm, color: COLORS.textSecondary, marginTop: SPACING.xs, marginBottom: SPACING.md, lineHeight: 20 },
+  sheetList: { maxHeight: 220 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    paddingVertical: SPACING.md,
+  },
+  optionIcon: { width: 36, height: 36, borderRadius: RADIUS.round, alignItems: 'center', justifyContent: 'center' },
+  optionLabel: { fontSize: FONTS.md, fontWeight: '600', color: COLORS.text },
+  optionSub: { fontSize: FONTS.xs, color: COLORS.textSecondary, marginTop: 1 },
+  spentBox: { borderTopWidth: 1, borderTopColor: COLORS.subtleBg, paddingTop: SPACING.md, marginTop: SPACING.sm },
+  spentHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.xs },
+  spentLabel: { fontSize: FONTS.sm, fontWeight: '600', color: COLORS.textSecondary },
+  spentAll: { fontSize: FONTS.sm, fontWeight: '700', color: COLORS.primary },
+  spentHint: { fontSize: FONTS.xs, color: COLORS.textMuted, marginTop: -SPACING.sm, marginBottom: SPACING.md, lineHeight: 18 },
 });

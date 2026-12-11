@@ -5,6 +5,7 @@ import { COLORS, FONTS, RADIUS, SPACING } from '../../theme';
 import { formatCurrency } from '../../utils/currency';
 import '../../utils/date'; // locale dayjs 'id'
 import { Text } from './Text';
+import { FlashText } from './FlashText';
 
 // Komponen daftar transaksi per hari, dipakai di Transaksi & detail kantong.
 
@@ -42,12 +43,12 @@ export function dayLabel(date: string, withYear = false): string {
 export function DayHeader({ date, total, withYear }: { date: string; total: number | null; withYear?: boolean }) {
   return (
     <View style={styles.dayHeader}>
-      <Text style={styles.dayLabel}>{dayLabel(date, withYear)}</Text>
+      <Text style={styles.dayLabel} numberOfLines={1}>{dayLabel(date, withYear)}</Text>
       {total !== null && (
-        <Text style={styles.dayTotal}>
+        <FlashText watch={total} id={date} style={styles.dayTotal}>
           {total >= 0 ? '+' : '−'}
           {formatCurrency(Math.abs(total))}
-        </Text>
+        </FlashText>
       )}
     </View>
   );
@@ -61,13 +62,15 @@ interface TxRowProps {
   badge?: { label: string; color: string };
   amount: string;
   amountColor: string;
+  /** Kunci baris (id transaksi). Recycle daftar tidak memicu kedip. */
+  flashKey?: string;
   /** Posisi di dalam grup hari: baris satu hari tergabung jadi satu kartu. */
   first: boolean;
   last: boolean;
   onPress?: () => void;
 }
 
-export function TxRow({ icon, iconBg, title, subtitle, badge, amount, amountColor, first, last, onPress }: TxRowProps) {
+export function TxRow({ icon, iconBg, title, subtitle, badge, amount, amountColor, flashKey, first, last, onPress }: TxRowProps) {
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -94,9 +97,9 @@ export function TxRow({ icon, iconBg, title, subtitle, badge, amount, amountColo
           </Text>
         ) : null}
       </View>
-      <Text style={[styles.rowAmount, { color: amountColor }]} numberOfLines={1}>
+      <FlashText watch={amount} id={flashKey} style={[styles.rowAmount, { color: amountColor }]} numberOfLines={1}>
         {amount}
-      </Text>
+      </FlashText>
     </TouchableOpacity>
   );
 }
@@ -108,12 +111,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
+    gap: SPACING.sm,
     paddingHorizontal: SPACING.xs,
     marginTop: SPACING.lg,
     marginBottom: SPACING.sm,
   },
-  dayLabel: { fontSize: FONTS.sm, fontWeight: '700', color: COLORS.text },
-  dayTotal: { fontSize: FONTS.sm, fontWeight: '600', color: COLORS.textSecondary },
+  dayLabel: { flex: 1, minWidth: 0, fontSize: FONTS.sm, fontWeight: '700', color: COLORS.text },
+  dayTotal: { flexShrink: 0, fontSize: FONTS.sm, fontWeight: '600', color: COLORS.textSecondary },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -135,11 +139,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowInfo: { flex: 1 },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  rowTitle: { flexShrink: 1, fontSize: FONTS.md, fontWeight: '600', color: COLORS.text },
+  rowInfo: { flex: 1, minWidth: 0 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, minWidth: 0 },
+  rowTitle: { flex: 1, minWidth: 0, fontSize: FONTS.md, fontWeight: '600', color: COLORS.text },
   rowSub: { fontSize: FONTS.sm, color: COLORS.textSecondary, marginTop: 2 },
-  rowAmount: { fontSize: FONTS.md, fontWeight: '700' },
-  badge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: RADIUS.sm },
+  rowAmount: { flexShrink: 0, fontSize: FONTS.md, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  badge: { flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: RADIUS.sm },
   badgeText: { fontSize: FONTS.xs, fontWeight: '600' },
 });

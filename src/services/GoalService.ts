@@ -5,6 +5,7 @@ import { GoalModel } from '../models/GoalModel';
 import { ExpenseModel } from '../models/ExpenseModel';
 import { COLORS } from '../theme';
 import { today } from '../utils/date';
+import { isAlive } from '../utils/journal';
 
 export const GOAL_ICONS: (keyof typeof MaterialIcons.glyphMap)[] = [
   'flag',
@@ -36,8 +37,16 @@ function savedFrom(rows: Iterable<Tagged>, goalId: string): { saved: number; use
 }
 
 export interface GoalInfo {
+  /** Objek Realm. Bisa invalid setelah hapus — UI pakai field salinan di bawah. */
   goal: GoalModel;
   id: string;
+  name: string;
+  icon: string;
+  target: number;
+  deadline: string;
+  accountId: string;
+  note: string;
+  doneAt: string;
   saved: number;
   remaining: number;
   /** 0-100, untuk ProgressBar. */
@@ -54,31 +63,46 @@ export interface GoalInfo {
 
 export function buildGoalInfo(goal: GoalModel, rows: Iterable<Tagged>, now = dayjs()): GoalInfo {
   const id = goal._id.toHexString();
+  const name = goal.name;
+  const icon = goal.icon;
+  const target = goal.target;
+  const deadline = goal.deadline;
+  const accountId = goal.accountId;
+  const note = goal.note;
+  const doneAt = goal.doneAt;
+  const createdAt = goal.createdAt;
   const { saved } = savedFrom(rows, id);
-  const remaining = Math.max(goal.target - saved, 0);
-  const done = Boolean(goal.doneAt) || (goal.target > 0 && saved >= goal.target);
+  const remaining = Math.max(target - saved, 0);
+  const done = Boolean(doneAt) || (target > 0 && saved >= target);
   const todayStr = now.format('YYYY-MM-DD');
-  const overdue = !done && Boolean(goal.deadline) && goal.deadline < todayStr;
+  const overdue = !done && Boolean(deadline) && deadline < todayStr;
 
   let monthsLeft: number | null = null;
   let perMonth: number | null = null;
   let onTrack: boolean | null = null;
-  if (goal.deadline && !done && !overdue) {
-    const end = dayjs(goal.deadline);
+  if (deadline && !done && !overdue) {
+    const end = dayjs(deadline);
     monthsLeft = Math.max(1, Math.ceil(end.diff(now, 'month', true)));
     perMonth = remaining / monthsLeft;
-    const start = dayjs(goal.createdAt).startOf('day');
+    const start = dayjs(createdAt).startOf('day');
     const total = Math.max(end.diff(start, 'day'), 1);
     const elapsed = Math.min(Math.max(now.diff(start, 'day'), 0), total);
-    onTrack = saved >= goal.target * (elapsed / total);
+    onTrack = saved >= target * (elapsed / total);
   }
 
   return {
     goal,
     id,
+    name,
+    icon,
+    target,
+    deadline,
+    accountId,
+    note,
+    doneAt,
     saved,
     remaining,
-    progress: goal.target > 0 ? Math.min((Math.max(saved, 0) / goal.target) * 100, 100) : 0,
+    progress: target > 0 ? Math.min((Math.max(saved, 0) / target) * 100, 100) : 0,
     done,
     overdue,
     monthsLeft,
@@ -89,7 +113,16 @@ export function buildGoalInfo(goal: GoalModel, rows: Iterable<Tagged>, now = day
 
 export function buildGoalInfos(goals: Iterable<GoalModel>, rows: Realm.Results<ExpenseModel> | Tagged[]): GoalInfo[] {
   const list = [...rows];
-  return [...goals].map((g) => buildGoalInfo(g, list));
+  const out: GoalInfo[] = [];
+  for (const g of goals) {
+    if (!isAlive(g)) continue;
+    try {
+      out.push(buildGoalInfo(g, list));
+    } catch {
+      // Objek terhapus di tengah baca.
+    }
+  }
+  return out;
 }
 
 export function goalStatus(info: GoalInfo): { label: string; color: string; bg: string } | null {
@@ -128,7 +161,10 @@ export function syncGoalStatus(realm: Realm, goalId: string): boolean {
 
 /** Hapus goal. Transaksinya tetap ada, uangnya tetap di tabungan. Must run inside realm.write(). */
 export function deleteGoal(realm: Realm, goal: GoalModel) {
+  if (!isAlive(goal)) return;
   const id = goal._id.toHexString();
-  for (const e of realm.objects(ExpenseModel).filtered('goalId == $0', id)) e.goalId = '';
-  realm.delete(goal);
+  for (const e of realm.objects(ExpenseModel).filtered('goalId == $0', id)) {
+    if (isAlive(e)) e.goalId = '';
+  }
+  if (goal.isValid()) realm.delete(goal);
 }

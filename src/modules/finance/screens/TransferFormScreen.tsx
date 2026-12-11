@@ -1,12 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { View, ScrollView, StyleSheet, StatusBar, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View, StyleSheet, StatusBar, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRealm } from '@realm/react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Realm from 'realm';
 
 import { COLORS, FONTS, SPACING } from '../../../theme';
-import { Text, Button, Input, CurrencyInput, DateInput, BackButton } from '../../../components/common';
+import { Text, Button, Input, CurrencyInput, DateInput, BackButton, KeyboardForm } from '../../../components/common';
 import { TransferModel } from '../../../models/TransferModel';
 import { accountLabel } from '../../../services/AccountService';
 import { formatCurrency } from '../../../utils/currency';
@@ -14,6 +14,8 @@ import { today } from '../../../utils/date';
 import type { RootStackParamList } from '../../../navigation/types';
 import { AccountPicker } from '../components/AccountPicker';
 import { useAccounts } from '../useAccounts';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
+import { isAlive } from '../../../utils/journal';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TransferForm'>;
 
@@ -23,7 +25,11 @@ export function TransferFormScreen({ navigation, route }: Props) {
   const realm = useRealm();
   const { list, byId } = useAccounts();
   const existing = useMemo(
-    () => (id ? realm.objectForPrimaryKey(TransferModel, new Realm.BSON.ObjectId(id)) : null),
+    () => {
+      if (!id) return null;
+      const row = realm.objectForPrimaryKey(TransferModel, new Realm.BSON.ObjectId(id));
+      return isAlive(row) ? row : null;
+    },
     [realm, id],
   );
 
@@ -32,6 +38,7 @@ export function TransferFormScreen({ navigation, route }: Props) {
   const [amount, setAmount] = useState(existing ? String(existing.amount) : '');
   const [date, setDate] = useState(existing?.date ?? today());
   const [note, setNote] = useState(existing?.note ?? '');
+  const savingRef = useRef(false);
 
   const pickFrom = (v: string) => {
     setFromId(v);
@@ -39,6 +46,7 @@ export function TransferFormScreen({ navigation, route }: Props) {
   };
 
   const handleSave = () => {
+    if (savingRef.current) return;
     const value = parseFloat(amount || '0');
     if (!fromId || !toId) {
       Alert.alert('Pilih kantong', 'Pilih kantong asal dan tujuan dulu.');
@@ -56,6 +64,7 @@ export function TransferFormScreen({ navigation, route }: Props) {
       return;
     }
 
+    savingRef.current = true;
     realm.write(() => {
       if (existing) {
         existing.fromId = fromId;
@@ -75,7 +84,7 @@ export function TransferFormScreen({ navigation, route }: Props) {
         });
       }
     });
-    navigation.goBack();
+    afterDataCommit(() => navigation.goBack());
   };
 
   const handleDelete = () => {
@@ -86,8 +95,11 @@ export function TransferFormScreen({ navigation, route }: Props) {
         text: 'Hapus',
         style: 'destructive',
         onPress: () => {
-          navigation.goBack();
-          realm.write(() => realm.delete(existing));
+          if (savingRef.current) return;
+          savingRef.current = true;
+          const row = existing;
+          if (isAlive(row)) realm.write(() => { if (row.isValid()) realm.delete(row); });
+          afterDataCommit(() => navigation.goBack());
         },
       },
     ]);
@@ -101,8 +113,7 @@ export function TransferFormScreen({ navigation, route }: Props) {
         <Text style={styles.title}>Pindah saldo</Text>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardForm contentContainerStyle={styles.content}>
           <Text style={styles.intro}>Contoh: top up GoPay dari BCA, atau tarik tunai. Saldo total tidak berubah.</Text>
           <CurrencyInput label="Nominal" value={amount} onChangeText={setAmount} />
           <AccountPicker label="Dari" value={fromId} onChange={pickFrom} />
@@ -114,8 +125,7 @@ export function TransferFormScreen({ navigation, route }: Props) {
           {existing && (
             <Button title="Hapus" onPress={handleDelete} variant="danger" fullWidth style={{ marginTop: SPACING.md }} />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

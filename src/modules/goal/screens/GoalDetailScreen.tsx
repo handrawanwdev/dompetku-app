@@ -6,7 +6,7 @@ import { useQuery } from '@realm/react';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS, SHADOWS } from '../../../theme';
-import { Text, Button, ProgressBar, BackButton } from '../../../components/common';
+import { Text, Button, ProgressBar, BackButton, FlashText } from '../../../components/common';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { CategoryModel } from '../../../models/CategoryModel';
 import { formatCurrency } from '../../../utils/currency';
@@ -16,14 +16,15 @@ import { useAccounts } from '../../finance/useAccounts';
 import { useGoals } from '../useGoals';
 import type { GoalStackParamList } from '../types';
 import { useRootNavigation } from '../../../navigation/types';
+import { isAlive } from '../../../utils/journal';
 
 type Props = NativeStackScreenProps<GoalStackParamList, 'GoalDetail'>;
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, watch }: { label: string; value: string; watch?: string | number }) {
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue}>{value}</Text>
+      <FlashText watch={watch ?? value} style={styles.rowValue}>{value}</FlashText>
     </View>
   );
 }
@@ -37,7 +38,7 @@ export function GoalDetailScreen({ navigation, route }: Props) {
   const history = useMemo(() => [...rows], [rows]);
   const savingCategory = useQuery(CategoryModel, (c) => c.filtered('type == "expense" AND kind == "saving"').sorted('createdAt'), [])[0]?.name ?? 'Tabungan';
 
-  if (!info) {
+  if (!info || !isAlive(info.goal)) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
@@ -47,9 +48,8 @@ export function GoalDetailScreen({ navigation, route }: Props) {
     );
   }
 
-  const { goal } = info;
   const status = goalStatus(info);
-  const pocket = goal.accountId ? byId(goal.accountId)?.account.name : null;
+  const pocket = info.accountId ? byId(info.accountId)?.account.name : null;
 
   const deposit = () => rootNav.navigate('ExpenseForm', { kind: 'saving', category: savingCategory, goalId: id });
   const useFunds = () => rootNav.navigate('ExpenseForm', { goalId: id, fromSavings: true });
@@ -59,7 +59,7 @@ export function GoalDetailScreen({ navigation, route }: Props) {
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
-        <Text style={styles.title} numberOfLines={1}>{goal.name}</Text>
+        <Text style={styles.title} numberOfLines={1}>{info.name}</Text>
         <TouchableOpacity onPress={() => navigation.navigate('GoalForm', { id })} hitSlop={8} accessibilityLabel="Ubah">
           <MaterialIcons name="edit" size={ICON_SIZES.lg} color={COLORS.textSecondary} />
         </TouchableOpacity>
@@ -69,7 +69,7 @@ export function GoalDetailScreen({ navigation, route }: Props) {
         <View style={styles.card}>
           <View style={styles.cardHead}>
             <View style={styles.cardIcon}>
-              <MaterialIcons name={goal.icon as keyof typeof MaterialIcons.glyphMap} size={ICON_SIZES.xl} color={COLORS.saving} />
+              <MaterialIcons name={info.icon as keyof typeof MaterialIcons.glyphMap} size={ICON_SIZES.xl} color={COLORS.saving} />
             </View>
             {status && (
               <View style={[styles.badge, { backgroundColor: status.bg }]}>
@@ -78,22 +78,24 @@ export function GoalDetailScreen({ navigation, route }: Props) {
             )}
           </View>
           <Text style={styles.cardLabel}>Terkumpul</Text>
-          <Text style={styles.cardAmount}>{formatCurrency(Math.max(info.saved, 0))}</Text>
+          <FlashText watch={info.saved} style={styles.cardAmount}>
+            {formatCurrency(Math.max(info.saved, 0))}
+          </FlashText>
           <ProgressBar progress={info.progress} color={COLORS.saving} height={10} style={{ marginTop: SPACING.md }} />
           <Text style={styles.cardSub}>
-            {Math.round(info.progress)}% dari {formatCurrency(goal.target)}
+            {Math.round(info.progress)}% dari {formatCurrency(info.target)}
           </Text>
         </View>
 
         <View style={styles.info}>
-          {!info.done && <Row label="Kurang" value={formatCurrency(info.remaining)} />}
-          {info.done && goal.doneAt ? <Row label="Tercapai" value={formatDate(goal.doneAt)} /> : null}
-          <Row label="Tenggat" value={goal.deadline ? formatDate(goal.deadline) : 'Tanpa tenggat'} />
+          {!info.done && <Row label="Kurang" value={formatCurrency(info.remaining)} watch={info.remaining} />}
+          {info.done && info.doneAt ? <Row label="Tercapai" value={formatDate(info.doneAt)} /> : null}
+          <Row label="Tenggat" value={info.deadline ? formatDate(info.deadline) : 'Tanpa tenggat'} />
           {info.perMonth ? (
             <Row label="Setor per bulan" value={`${formatCurrency(Math.ceil(info.perMonth))} · ${info.monthsLeft} bln lagi`} />
           ) : null}
           <Row label="Kantong" value={pocket ?? 'Bebas'} />
-          {goal.note ? <Row label="Catatan" value={goal.note} /> : null}
+          {info.note ? <Row label="Catatan" value={info.note} /> : null}
         </View>
 
         <View style={styles.actions}>
@@ -123,9 +125,13 @@ export function GoalDetailScreen({ navigation, route }: Props) {
                     {e.note ? ` · ${e.note}` : ''}
                   </Text>
                 </View>
-                <Text style={[styles.entryAmount, { color: used ? COLORS.expense : COLORS.income }]}>
+                <FlashText
+                  watch={e.amount}
+                  id={e._id.toHexString()}
+                  style={[styles.entryAmount, { color: used ? COLORS.expense : COLORS.income }]}
+                >
                   {used ? '-' : '+'}{formatCurrency(e.amount)}
-                </Text>
+                </FlashText>
               </TouchableOpacity>
             );
           })

@@ -88,7 +88,9 @@ export function SettingsScreen() {
                 <Switch
                   value={isNotifOn(settings, o.key)}
                   onValueChange={(v) => updateSettings({ [o.key]: v })}
-                  trackColor={{ true: COLORS.primary }}
+                  trackColor={{ false: COLORS.border, true: COLORS.primarySoft }}
+                  thumbColor={isNotifOn(settings, o.key) ? COLORS.primary : COLORS.surface}
+                  ios_backgroundColor={COLORS.border}
                   accessibilityLabel={`Notifikasi ${o.label}`}
                 />
               </View>

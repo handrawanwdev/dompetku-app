@@ -35,13 +35,22 @@ export const PASSIVE_INCOME_CATEGORIES = [
 ] as const;
 
 export const PASSIVE_INCOME_FREQUENCIES = [
+  { value: 'daily', label: 'Harian' },
+  { value: 'weekly', label: 'Mingguan' },
   { value: 'monthly', label: 'Bulanan' },
   { value: 'yearly', label: 'Tahunan' },
 ] as const;
 
-/** Normalizes any entry to a monthly-equivalent amount. */
+/** Samakan nominal ke setara per bulan. */
 export function toMonthlyAmount(amount: number, frequency: string): number {
-  return frequency === 'yearly' ? amount / 12 : amount;
+  if (frequency === 'daily') return amount * 365 / 12;
+  if (frequency === 'weekly') return amount * 52 / 12;
+  if (frequency === 'yearly') return amount / 12;
+  return amount;
+}
+
+export function frequencyLabel(frequency: string): string {
+  return PASSIVE_INCOME_FREQUENCIES.find((f) => f.value === frequency)?.label ?? frequency;
 }
 
 export interface PassiveIncomeInfo {

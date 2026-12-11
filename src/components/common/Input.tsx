@@ -1,4 +1,4 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useRef } from 'react';
 import {
   TextInput,
   View,
@@ -8,6 +8,17 @@ import {
   ViewStyle,
 } from 'react-native';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../theme';
+import { useKeyboardFormScroll } from './KeyboardForm';
+
+function mergeRefs<T>(...refs: Array<React.Ref<T> | undefined>) {
+  return (node: T | null) => {
+    for (const ref of refs) {
+      if (!ref) continue;
+      if (typeof ref === 'function') ref(node);
+      else (ref as React.MutableRefObject<T | null>).current = node;
+    }
+  };
+}
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -18,17 +29,23 @@ interface InputProps extends TextInputProps {
 }
 
 export const Input = forwardRef<TextInput, InputProps>(
-  ({ label, error, containerStyle, prefix, suffix, style, ...props }, ref) => {
+  ({ label, error, containerStyle, prefix, suffix, style, onFocus, ...props }, ref) => {
+    const innerRef = useRef<TextInput>(null);
+    const scrollToNode = useKeyboardFormScroll();
     return (
       <View style={[styles.container, containerStyle]}>
         {label && <Text style={styles.label}>{label}</Text>}
         <View style={[styles.inputRow, error && styles.inputError]}>
           {prefix && <Text style={styles.prefix}>{prefix}</Text>}
           <TextInput
-            ref={ref}
+            ref={mergeRefs(innerRef, ref)}
             style={[styles.input, style]}
             placeholderTextColor={COLORS.textMuted}
             {...props}
+            onFocus={(e) => {
+              scrollToNode(innerRef.current);
+              onFocus?.(e);
+            }}
           />
           {suffix && <Text style={styles.suffix}>{suffix}</Text>}
         </View>

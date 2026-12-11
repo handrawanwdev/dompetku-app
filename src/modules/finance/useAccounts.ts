@@ -6,6 +6,7 @@ import { IncomeModel } from '../../models/IncomeModel';
 import { ExpenseModel } from '../../models/ExpenseModel';
 import { getAccountBalances, getUnassigned } from '../../services/AccountService';
 import { getBalances } from '../../services/AllocationService';
+import { useRealmRevision } from '../../hooks/useRealmRevision';
 
 export interface AccountInfo {
   account: AccountModel;
@@ -16,6 +17,7 @@ export interface AccountInfo {
 /** Daftar kantong beserta saldonya, ikut berubah saat transaksi berubah. */
 export function useAccounts() {
   const realm = useRealm();
+  const rev = useRealmRevision();
   const accounts = useQuery(AccountModel, (c) => c.sorted([['isMain', true], ['createdAt', false]]), []);
   const transfers = useQuery(TransferModel);
   const incomes = useQuery(IncomeModel);
@@ -33,6 +35,5 @@ export function useAccounts() {
       unassigned: getUnassigned(realm, balances),
       byId: (id: string) => list.find((x) => x.id === id),
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realm, accounts, transfers, incomes, expenses]);
+  }, [realm, rev, accounts, transfers, incomes, expenses]);
 }

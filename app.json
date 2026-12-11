@@ -18,6 +18,7 @@
         "backgroundColor": "#FFFFFF"
       },
       "package": "com.dompetku.app",
+      "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"

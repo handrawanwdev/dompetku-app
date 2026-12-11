@@ -18,6 +18,7 @@ import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS } from '../../../theme';
 import { Card } from '../../../components/common/Card';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { FAB } from '../../../components/common/FAB';
+import { FlashText } from '../../../components/common/FlashText';
 import { InvestmentModel } from '../../../models/InvestmentModel';
 import { formatCurrency, formatCompact } from '../../../utils/currency';
 import { calcROI, calcProfitLoss } from '../../../utils/finance';
@@ -82,9 +83,9 @@ export function InvestmentListScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.totalLabel}>Total investasi</Text>
-        <Text style={[styles.totalValue, { color: COLORS.investment }]}>
+        <FlashText watch={summary.totalCurrent} style={[styles.totalValue, { color: COLORS.investment }]}>
           {formatCompact(summary.totalCurrent)}
-        </Text>
+        </FlashText>
       </View>
 
       {/* Body (light bg, no gaps exposing the dark root behind it) */}
@@ -141,7 +142,9 @@ export function InvestmentListScreen() {
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.detailLabel}>Nilai sekarang</Text>
-                    <Text style={[styles.detailValue, { color: COLORS.investment }]}>{formatCurrency(currentValue)}</Text>
+                    <FlashText watch={currentValue} id={item._id.toHexString()} style={[styles.detailValue, { color: COLORS.investment }]}>
+                      {formatCurrency(currentValue)}
+                    </FlashText>
                   </View>
                 </View>
                 <View style={styles.plRow}>
@@ -198,7 +201,9 @@ function SummaryCol({ label, value, color }: { label: string; value: string; col
   return (
     <View style={{ alignItems: 'center', flex: 1 }}>
       <Text style={{ fontSize: FONTS.xs, color: COLORS.textMuted }}>{label}</Text>
-      <Text style={{ fontSize: FONTS.sm, fontWeight: '700', color, marginTop: 2 }}>{value}</Text>
+      <FlashText watch={value} id={label} style={{ fontSize: FONTS.sm, fontWeight: '700', color, marginTop: 2 }}>
+        {value}
+      </FlashText>
     </View>
   );
 }

@@ -2,13 +2,10 @@ import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   StyleSheet,
   TouchableOpacity,
   Alert,
   TextInput,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRealm } from '@realm/react';
@@ -17,18 +14,21 @@ import { RouteProp } from '@react-navigation/native';
 import Realm from 'realm';
 
 import { COLORS, FONTS, SPACING, RADIUS } from '../../../theme';
+import { KeyboardForm, useKeyboardFormScroll } from '../../../components/common/KeyboardForm';
 import { Card } from '../../../components/common/Card';
 import { Button } from '../../../components/common/Button';
 import { BackButton } from '../../../components/common/BackButton';
 import { DateInput } from '../../../components/common/DateInput';
 import { CurrencyInput } from '../../../components/common/CurrencyInput';
-import { AssetSuccessAnimation } from '../../../components/common/AssetSuccessAnimation';
+
 import { PhysicalAssetModel } from '../../../models/PhysicalAssetModel';
 import { today } from '../../../utils/date';
 import { formatCurrency } from '../../../utils/currency';
 import { ExpenseModel } from '../../../models/ExpenseModel';
-import { syncPurchaseExpense, deleteLinkedTransactions } from '../../../services/AllocationService';
-import { PurchaseToggle } from '../../../components/common/PurchaseToggle';
+import { syncPurchaseExpense, deleteLinkedTransactions, linkedAssetAccountId, mainAccountId } from '../../../services/AllocationService';
+import { AccountPicker } from '../../finance/components/AccountPicker';
+import { useAccounts } from '../../finance/useAccounts';
+import { afterDataCommit } from '../../../utils/afterDataCommit';
 import { AssetsStackParamList } from './PhysicalAssetListScreen';
 
 const CATEGORIES = [
@@ -62,13 +62,16 @@ export function PhysicalAssetFormScreen({ navigation, route }: Props) {
   const [residualValue, setResidualValue] = useState(existing?.residualValue?.toString() ?? '0');
   const [note, setNote] = useState(existing?.note ?? '');
 
-  // Data lama yang belum punya catatan uang keluar bisa disusulkan dari sini.
-  const linked = existing
-    ? realm.objects(ExpenseModel).filtered('assetRef == $0', `asset:${existing._id.toHexString()}`).length > 0
-    : false;
-  const [recordPurchase, setRecordPurchase] = useState(!existing);
+  const ref = existing ? `asset:${existing._id.toHexString()}` : '';
+  const linkedExpense = existing
+    ? realm.objects(ExpenseModel).filtered('assetRef == $0', ref)[0]
+    : undefined;
+  const { byId } = useAccounts();
+  const [accountId, setAccountId] = useState(
+    () => (existing ? linkedAssetAccountId(realm, ref) : '') || mainAccountId(realm),
+  );
   const savingRef = useRef(false);
-  const [successAmount, setSuccessAmount] = useState<number | null>(null);
+
 
   const handleSave = () => {
     if (savingRef.current) return;
@@ -78,12 +81,21 @@ export function PhysicalAssetFormScreen({ navigation, route }: Props) {
     const rv = parseFloat(residualValue.replace(/[^0-9.]/g, '') || '0');
     if (!pp) { Alert.alert('Harga beli belum diisi', 'Isi harga waktu kamu membelinya.'); return; }
     if (!ul || ul < 1) { Alert.alert('Masa pakai belum pas', 'Isi minimal 1 tahun.'); return; }
+    if (!accountId) { Alert.alert('Kantong belum dipilih', 'Pilih kantong yang membayar pembelian ini.'); return; }
+
+    const pocket = byId(accountId);
+    const credit = linkedExpense && linkedExpense.accountId === accountId ? linkedExpense.amount : 0;
+    if (!pocket) { Alert.alert('Kantong tidak ada', 'Pilih kantong lain atau tambah kantong dulu.'); return; }
+    if (pp > pocket.balance + credit) {
+      Alert.alert('Saldo kantong tidak cukup', `Saldo ${formatCurrency(pocket.balance)} di kantong ini.`);
+      return;
+    }
 
     savingRef.current = true;
     realm.write(() => {
-      const purchase = { amount: pp, date: purchaseDate, category: 'Aset', note: `Beli ${name.trim()}` };
+      const purchase = { amount: pp, date: purchaseDate, category: 'Aset', note: `Beli ${name.trim()}`, accountId };
       if (existing) {
-        syncPurchaseExpense(realm, `asset:${existing._id.toHexString()}`, purchase, recordPurchase);
+        syncPurchaseExpense(realm, `asset:${existing._id.toHexString()}`, purchase);
         existing.category = category;
         existing.name = name;
         existing.purchasePrice = pp;
@@ -93,15 +105,11 @@ export function PhysicalAssetFormScreen({ navigation, route }: Props) {
         existing.note = note;
       } else {
         const created = realm.create(PhysicalAssetModel, { category, name, purchasePrice: pp, purchaseDate, usefulLife: ul, residualValue: rv, note });
-        if (recordPurchase) syncPurchaseExpense(realm, `asset:${created._id.toHexString()}`, purchase, true);
+        syncPurchaseExpense(realm, `asset:${created._id.toHexString()}`, purchase);
       }
     });
 
-    if (existing) {
-      navigation.goBack();
-    } else {
-      setSuccessAmount(pp);
-    }
+    afterDataCommit(() => navigation.goBack());
   };
 
   const handleDelete = () => {
@@ -116,7 +124,7 @@ export function PhysicalAssetFormScreen({ navigation, route }: Props) {
             deleteLinkedTransactions(realm, `asset:${existing._id.toHexString()}`);
             realm.delete(existing);
           });
-          navigation.goBack();
+          afterDataCommit(() => navigation.goBack());
         },
       },
     ]);
@@ -124,8 +132,7 @@ export function PhysicalAssetFormScreen({ navigation, route }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardForm contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <BackButton onPress={() => navigation.goBack()} color={COLORS.text} />
         </View>
@@ -154,34 +161,24 @@ export function PhysicalAssetFormScreen({ navigation, route }: Props) {
           <Field label="Catatan (opsional)" value={note} onChange={setNote} placeholder="Contoh: beli bekas, garansi sampai 2027" multiline />
         </Card>
 
-        {!linked && (
-          <PurchaseToggle
-            value={recordPurchase}
-            onChange={setRecordPurchase}
-            amountLabel={formatCurrency(parseFloat(purchasePrice) || 0)}
-          />
-        )}
+        <AccountPicker label="Dibayar dari" value={accountId} onChange={setAccountId} />
+        <Text style={styles.hint}>Wajib. Uang belinya dipotong dari kantong ini.</Text>
 
         <Button title={editId ? 'Simpan perubahan' : 'Simpan'} onPress={handleSave} fullWidth style={{ marginTop: SPACING.xl }} />
         {editId && <Button title="Hapus aset" onPress={handleDelete} variant="danger" fullWidth style={{ marginTop: SPACING.sm }} />}
-      </ScrollView>
-      </KeyboardAvoidingView>
-
-      <AssetSuccessAnimation
-        visible={successAmount !== null}
-        amount={successAmount ?? 0}
-        kind="add"
-        onFinish={() => navigation.goBack()}
-      />
+      </KeyboardForm>
     </SafeAreaView>
   );
 }
 
 function Field({ label, value, onChange, placeholder, keyboardType, multiline }: any) {
+  const inputRef = useRef<TextInput>(null);
+  const scrollToNode = useKeyboardFormScroll();
   return (
     <View style={{ marginBottom: SPACING.md }}>
       <Text style={fs.label}>{label}</Text>
       <TextInput
+        ref={inputRef}
         style={[fs.input, multiline && { height: 80, textAlignVertical: 'top' }]}
         value={value}
         onChangeText={onChange}
@@ -189,6 +186,7 @@ function Field({ label, value, onChange, placeholder, keyboardType, multiline }:
         placeholderTextColor={COLORS.textMuted}
         keyboardType={keyboardType ?? 'default'}
         multiline={multiline}
+        onFocus={() => scrollToNode(inputRef.current)}
       />
     </View>
   );
@@ -209,4 +207,5 @@ const styles = StyleSheet.create({
   catChipActive: { borderColor: COLORS.asset, backgroundColor: COLORS.asset + '22' },
   catLabel: { fontSize: FONTS.xs, color: COLORS.textSecondary, fontWeight: '500', marginTop: 4, textAlign: 'center' },
   catLabelActive: { color: COLORS.asset, fontWeight: '700' },
+  hint: { fontSize: FONTS.xs, color: COLORS.textMuted, marginTop: -SPACING.sm, marginBottom: SPACING.md },
 });

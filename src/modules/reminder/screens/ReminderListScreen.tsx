@@ -7,9 +7,9 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useRealm } from '@realm/react';
 
 import { COLORS, FONTS, ICON_SIZES, SPACING, RADIUS } from '../../../theme';
-import { Text, EmptyState, FAB, BackButton } from '../../../components/common';
+import { Text, EmptyState, FAB, BackButton, FlashText } from '../../../components/common';
 import { formatCurrency } from '../../../utils/currency';
-import { REPEAT_OPTIONS, type ReminderInfo } from '../../../utils/reminder';
+import { REPEAT_OPTIONS, duePeriodLabel, type ReminderInfo } from '../../../utils/reminder';
 import { markReminderDone } from '../../../services/ReminderService';
 import { useRootNavigation } from '../../../navigation/types';
 import type { ReminderModel } from '../../../models/ReminderModel';
@@ -56,7 +56,13 @@ function ReminderItem({
           </View>
         )}
       </View>
-      <Text style={styles.itemAmount}>{r.amount > 0 ? formatCurrency(r.amount) : 'Nominal tidak tentu'}</Text>
+      {r.amount > 0 ? (
+        <FlashText watch={r.amount} id={r._id.toHexString()} style={styles.itemAmount}>
+          {formatCurrency(r.amount)}
+        </FlashText>
+      ) : (
+        <Text style={styles.itemAmount}>Nominal tidak tentu</Text>
+      )}
 
       {!finished && !info.paidCurrent && (
         <View style={styles.actions}>
@@ -88,7 +94,7 @@ export function ReminderListScreen() {
   const done = (r: ReminderInfo) =>
     Alert.alert(
       'Tandai sudah bayar?',
-      `"${r.reminder.title}" ditandai lunas untuk ${r.due?.format(r.repeat === 'yearly' ? 'YYYY' : 'MMMM YYYY') ?? 'kali ini'}. Tidak ada catatan uang keluar yang dibuat.`,
+      `"${r.reminder.title}" ditandai lunas untuk ${r.due ? duePeriodLabel(r.repeat, r.due) : 'kali ini'}. Tidak ada catatan uang keluar yang dibuat.`,
       [
         { text: 'Batal', style: 'cancel' },
         { text: 'Tandai', onPress: () => realm.write(() => markReminderDone(realm, r.id, r.duePeriod)) },

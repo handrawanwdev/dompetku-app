@@ -6,7 +6,7 @@ import { useQuery } from '@realm/react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING, SHADOWS } from '../../../theme';
-import { Text, BackButton, TxRow, DayHeader, groupByDate, type DaySection } from '../../../components/common';
+import { Text, BackButton, TxRow, DayHeader, FlashText, groupByDate, type DaySection } from '../../../components/common';
 import { IncomeModel } from '../../../models/IncomeModel';
 import { ExpenseModel } from '../../../models/ExpenseModel';
 import { TransferModel } from '../../../models/TransferModel';
@@ -132,6 +132,7 @@ export function AccountDetailScreen({ navigation, route }: Props) {
       subtitle={item.meta}
       amount={`${item.delta > 0 ? '+' : item.delta < 0 ? '−' : ''}${formatCurrency(item.amount)}`}
       amountColor={!item.counted || item.delta === 0 ? COLORS.textMuted : item.delta > 0 ? COLORS.income : COLORS.text}
+      flashKey={item.key}
       onPress={item.open}
     />
   );
@@ -182,9 +183,9 @@ export function AccountDetailScreen({ navigation, route }: Props) {
                   .join(' · ')}</Text>
               </View>
               <Text style={styles.heroLabel}>Saldo</Text>
-              <Text style={[styles.heroAmount, info.balance < 0 && { color: COLORS.dangerText }]} numberOfLines={1}>
+              <FlashText watch={info.balance} style={[styles.heroAmount, info.balance < 0 && { color: COLORS.dangerText }]} numberOfLines={1}>
                 {formatCurrency(info.balance)}
-              </Text>
+              </FlashText>
               {info.balance < 0 && (
                 <Text style={styles.warn}>Saldonya minus, mungkin ada catatan yang kelewat. Ketuk ikon pensil untuk menyamakan dengan saldo aslinya.</Text>
               )}

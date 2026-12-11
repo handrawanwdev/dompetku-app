@@ -2,18 +2,16 @@ import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   StyleSheet,
   TouchableOpacity,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../../theme';
 import { Card } from '../../../components/common/Card';
 import { Input } from '../../../components/common/Input';
 import { Button } from '../../../components/common/Button';
+import { KeyboardForm } from '../../../components/common/KeyboardForm';
 import { useSettingsStore } from '../../../store/settingsStore';
 import { KIND_META, SPEND_KINDS, DEFAULT_KIND_TARGETS, type KindTargets, type SpendKind } from '../../../utils/budget';
 
@@ -67,15 +65,7 @@ export function ParametersScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView
-        style={styles.scroll}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      <KeyboardForm scrollStyle={styles.scroll} contentContainerStyle={styles.content}>
         <Text style={styles.header}>Target & batas</Text>
 
         <Card padding={SPACING.lg}>
@@ -151,8 +141,7 @@ export function ParametersScreen() {
           fullWidth
           style={{ marginTop: SPACING.xl }}
         />
-      </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardForm>
     </SafeAreaView>
   );
 }

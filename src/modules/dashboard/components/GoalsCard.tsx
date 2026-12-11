@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Card, ProgressBar, Text } from "../../../components/common";
+import { Card, ProgressBar, Text, FlashText } from "../../../components/common";
 import { COLORS, FONTS, ICON_SIZES, RADIUS, SPACING } from "../../../theme";
 import { formatCurrency } from "../../../utils/currency";
 import { goalStatus } from "../../../services/GoalService";
@@ -9,26 +9,23 @@ import { useRootNavigation } from "../../../navigation/types";
 import { useGoals } from "../../goal/useGoals";
 import { SectionTitle } from "./SectionTitle";
 
-const MAX = 3;
-
-/** Goal aktif terdekat tenggatnya. Kosong = ajakan bikin goal pertama. */
+/** Semua goal aktif. Kosong = ajakan bikin goal pertama. */
 export function GoalsCard() {
   const nav = useRootNavigation();
   const active = useGoals()
     .filter((g) => !g.done)
-    .sort((a, b) => (a.goal.deadline || "9999").localeCompare(b.goal.deadline || "9999"));
-  const shown = active.slice(0, MAX);
+    .sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
 
   return (
     <>
       <SectionTitle
         icon="flag"
-        action={active.length > 0 ? { label: "Lihat semua", onPress: () => nav.navigate("Goals") } : undefined}
+        action={active.length > 0 ? { label: "Kelola", onPress: () => nav.navigate("Goals") } : undefined}
       >
         Goal
       </SectionTitle>
 
-      {shown.length === 0 ? (
+      {active.length === 0 ? (
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => nav.navigate("Goals", { screen: "GoalForm", params: {} })}
@@ -45,7 +42,7 @@ export function GoalsCard() {
         </TouchableOpacity>
       ) : (
         <Card padding={SPACING.lg}>
-          {shown.map((g, i) => {
+          {active.map((g, i) => {
             const status = goalStatus(g);
             return (
               <TouchableOpacity
@@ -56,11 +53,11 @@ export function GoalsCard() {
               >
                 <View style={styles.itemHead}>
                   <MaterialIcons
-                    name={g.goal.icon as keyof typeof MaterialIcons.glyphMap}
+                    name={g.icon as keyof typeof MaterialIcons.glyphMap}
                     size={ICON_SIZES.sm}
                     color={COLORS.saving}
                   />
-                  <Text style={styles.itemName} numberOfLines={1}>{g.goal.name}</Text>
+                  <Text style={styles.itemName} numberOfLines={1}>{g.name}</Text>
                   {status && (
                     <View style={[styles.badge, { backgroundColor: status.bg }]}>
                       <Text style={[styles.badgeText, { color: status.color }]}>{status.label}</Text>
@@ -69,9 +66,9 @@ export function GoalsCard() {
                 </View>
                 <ProgressBar progress={g.progress} color={COLORS.saving} height={6} style={{ marginTop: SPACING.sm }} />
                 <View style={styles.itemFoot}>
-                  <Text style={styles.itemSub}>
-                    {formatCurrency(Math.max(g.saved, 0))} / {formatCurrency(g.goal.target)}
-                  </Text>
+                  <FlashText watch={g.saved} id={g.id} style={styles.itemSub}>
+                    {formatCurrency(Math.max(g.saved, 0))} / {formatCurrency(g.target)}
+                  </FlashText>
                   {g.perMonth ? (
                     <Text style={styles.itemSub}>{formatCurrency(Math.ceil(g.perMonth))}/bln</Text>
                   ) : null}

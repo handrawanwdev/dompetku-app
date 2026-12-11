@@ -3,6 +3,8 @@ import { IncomeModel } from '../models/IncomeModel';
 import { ExpenseModel } from '../models/ExpenseModel';
 import { AccountModel } from '../models/AccountModel';
 import { TransferModel } from '../models/TransferModel';
+import { InvestmentModel } from '../models/InvestmentModel';
+import { PhysicalAssetModel } from '../models/PhysicalAssetModel';
 import { formatCurrency } from '../utils/currency';
 import { LOAN_CATEGORY, loanRef } from '../utils/journal';
 
@@ -103,10 +105,12 @@ export function routeSaleProceeds(realm: Realm, params: {
   profit: number;
   assetName: string;
   date: string;
+  /** Kantong tujuan hasil jual. */
+  accountId: string;
   /** 'investment:<id>' / 'asset:<id>' — supaya ikut terhapus bersama datanya. */
   ref: string;
 }): void {
-  const { amount, profit, assetName, date, ref } = params;
+  const { amount, profit, assetName, date, accountId, ref } = params;
   const profitNote = profit >= 0
     ? `profit +${formatCurrency(profit)}`
     : `rugi ${formatCurrency(Math.abs(profit))}`;
@@ -123,10 +127,15 @@ export function routeSaleProceeds(realm: Realm, params: {
     allocationDebtId: '',
     allocationSavingId: '',
     type: 'active',
-    accountId: mainAccountId(realm),
+    accountId,
     ref,
     createdAt: new Date(),
   });
+}
+
+/** Kantong sumber pembelian investasi/aset, kalau sudah ada transaksinya. */
+export function linkedAssetAccountId(realm: Realm, ref: string): string {
+  return realm.objects(ExpenseModel).filtered('assetRef == $0', ref)[0]?.accountId ?? '';
 }
 
 /**
@@ -136,6 +145,32 @@ export function routeSaleProceeds(realm: Realm, params: {
 export function deleteLinkedTransactions(realm: Realm, ref: string) {
   realm.delete(realm.objects(ExpenseModel).filtered('assetRef == $0', ref));
   realm.delete(realm.objects(IncomeModel).filtered('ref == $0', ref));
+}
+
+/**
+ * Hapus pemasukan hasil jual dari Transaksi = batal jual.
+ * Investasi/aset kembali belum dijual. Must run inside realm.write().
+ */
+export function undoSaleFromIncome(realm: Realm, ref: string) {
+  if (ref.startsWith('investment:')) {
+    const id = ref.slice('investment:'.length);
+    if (!Realm.BSON.ObjectId.isValid(id)) return;
+    const inv = realm.objectForPrimaryKey(InvestmentModel, new Realm.BSON.ObjectId(id));
+    if (!inv) return;
+    inv.sold = false;
+    inv.sellPrice = 0;
+    inv.sellDate = '';
+    return;
+  }
+  if (ref.startsWith('asset:')) {
+    const id = ref.slice('asset:'.length);
+    if (!Realm.BSON.ObjectId.isValid(id)) return;
+    const asset = realm.objectForPrimaryKey(PhysicalAssetModel, new Realm.BSON.ObjectId(id));
+    if (!asset) return;
+    asset.sold = false;
+    asset.sellPrice = 0;
+    asset.sellDate = '';
+  }
 }
 
 /** Uang pinjaman yang masuk ke kantong untuk satu utang. */
@@ -197,8 +232,7 @@ export const INVESTMENT_CATEGORY: Record<string, string> = {
 export function syncPurchaseExpense(
   realm: Realm,
   ref: string,
-  data: { amount: number; date: string; category: string; note: string } | null,
-  createIfMissing: boolean,
+  data: { amount: number; date: string; category: string; note: string; accountId: string } | null,
 ) {
   const linked = realm.objects(ExpenseModel).filtered('assetRef == $0', ref);
   if (!data) {
@@ -211,13 +245,13 @@ export function syncPurchaseExpense(
     row.date = data.date;
     row.category = data.category;
     row.note = data.note;
-  } else if (createIfMissing) {
+    row.accountId = data.accountId;
+  } else {
     realm.create(ExpenseModel, {
       _id: new Realm.BSON.ObjectId(),
       kind: 'invest',
       source: 'cash',
       assetRef: ref,
-      accountId: mainAccountId(realm),
       createdAt: new Date(),
       ...data,
     });

@@ -5,13 +5,15 @@ export class PassiveIncomeModel extends Realm.Object<PassiveIncomeModel> {
   /** 'dividen' | 'properti' | 'bisnis' | 'royalti' | 'yield' */
   category!: string;
   amount!: number;
-  /** 'monthly' | 'yearly' */
+  /** 'daily' | 'weekly' | 'monthly' | 'yearly' */
   frequency!: string;
   note!: string;
-  /** true = recurring stream, auto-generates Income on schedule (1st of month / 1 Jan). false = one-off realized event (e.g. dividend), already credited to cash at creation. */
+  /** true = recurring stream, auto-generates Income on schedule. false = one-off realized event. */
   recurring!: boolean;
-  /** Last period this entry auto-generated an Income for ('YYYY-MM' monthly, 'YYYY' yearly). Prevents double-generation. */
+  /** Last period generated: YYYY-MM-DD daily/weekly, YYYY-MM monthly, YYYY yearly. */
   lastGeneratedPeriod!: string;
+  /** AccountModel._id (hex) kantong tujuan. '' = belum dipilih, scheduler skip. */
+  accountId!: string;
   createdAt!: Date;
 
   static schema: ObjectSchema = {
@@ -25,6 +27,7 @@ export class PassiveIncomeModel extends Realm.Object<PassiveIncomeModel> {
       note: { type: 'string', default: '' },
       recurring: { type: 'bool', default: true },
       lastGeneratedPeriod: { type: 'string', default: '' },
+      accountId: { type: 'string', default: '' },
       createdAt: { type: 'date', default: () => new Date() },
     },
   };
